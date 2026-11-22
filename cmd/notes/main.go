@@ -19,6 +19,7 @@ import (
 	"github.com/razzie-cloud/notes/internal/app"
 	"github.com/razzie-cloud/notes/internal/config"
 	"github.com/razzie-cloud/notes/internal/db"
+	"github.com/razzie-cloud/notes/internal/healthcheck"
 	"github.com/razzie-cloud/notes/internal/index"
 	"github.com/razzie-cloud/notes/internal/storage"
 	"github.com/razzie-cloud/notes/internal/store"
@@ -99,6 +100,9 @@ func run() error {
 	return errors.New("HTTP server failed")
 }
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "healthcheck" {
+		os.Exit(healthcheck.Run())
+	}
 	var level slog.Level
 	switch strings.ToUpper(os.Getenv("LOG_LEVEL")) {
 	case "", "INFO":
