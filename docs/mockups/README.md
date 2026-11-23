@@ -1,5 +1,85 @@
 # Notes design concept
 
+## Attachment browser proposal
+
+Open the attachment browser in [light](attachment-browser.html) or
+[dark](dark/attachment-browser.html), or go straight to
+[orphaned attachments](attachment-browser.html?notebook=personal&category=orphaned).
+**Attachments** sits between All notes and Browse tags in the selected notebook's
+sidebar. The contextual navigation stays visible on mobile in this proposal.
+For interactive previews, run `go run scripts/serve.go` from the parent checkout
+and open `http://127.0.0.1:8765/notes/docs/mockups/attachment-browser.html`.
+
+- **All attachments** includes files with an existing parent note and orphans.
+  **Orphaned** filters to files whose parent note path is missing. Each row shows
+  the filename, type, sample size and parent note/path; existing notes are linked.
+- Search filters the fixture filenames, parent titles and paths locally. Counts
+  update with the category and search, with separate empty-notebook, no-orphans
+  and no-search-results states. Category totals include hidden search results.
+- Notebook links open Personal, Projects, read-only Team archive and empty Weekend
+  ideas. Theme links preserve the selected notebook and category. Search and
+  simulated deletions reset when navigating/reloading; no preference is persisted.
+- **Download** retrieves a harmless local sample file. Orphan rows in writable
+  notebooks also offer **Delete**, followed by a native confirmation with Keep file
+  focused initially. Escape cancels and returns focus. The simulated deletion
+  removes only the preview row and refreshes its counts; it never deletes storage.
+- **Preview deletion outcomes** demonstrates a changed attachment, a restored
+  parent note or unavailable storage. Each keeps the file listed and explains why.
+  Actual receipt request failures also retain it and allow retry.
+
+Current Notes behavior: attachments are stored separately from Markdown at
+`attachments/<note-path>/<filename>`. Deleting or externally renaming/moving a
+note leaves its attachments in S3. There is no automatic orphan cleanup. The
+owner can still download/delete them through the API without the parent note.
+See [the architecture](../architecture.md#content-layout-and-rebuilding),
+`internal/app/app.go`'s single-object delete and
+`TestRebuildAndOutOfBandChanges`, which verifies that attachments survive removal
+of their parent and an index rebuild. A file omitted from a note's Markdown is
+still attached; that is not this proposal's definition of orphaned.
+
+Notes now implements this browser with real owner/notebook-scoped downloads,
+storage-checked orphan labels and conditional deletion. It distinguishes an
+unindexed/unreadable note from an authoritatively missing one, rechecks the parent
+before deleting and retains current validators and read-only policy checks.
+Production uses 50-candidate pages, a submitted search form and indexed global
+file totals. Its orphan summary counts verified files on the current page,
+instead of claiming a global orphan total without checking the entire notebook.
+See the [architecture](../architecture.md#content-layout-and-rebuilding) and
+[implementation verification](../verification.md#attachment-browser-2026-11-23).
+The information card describes retained files; the mockups do not add automatic
+cleanup, move/reattach tools, bulk deletion or production routes.
+
+Screenshots: [all attachments](attachment-browser-personal-desktop.png),
+[mobile](attachment-browser-personal-mobile.png),
+[orphaned](attachment-browser-orphaned-desktop.png),
+[dark orphaned](dark/attachment-browser-orphaned-desktop.png),
+[dark mobile](dark/attachment-browser-orphaned-mobile.png),
+[confirmation](attachment-browser-delete-desktop.png),
+[read-only](attachment-browser-archive-desktop.png) and
+[empty notebook](attachment-browser-ideas-desktop.png).
+
+Run the focused browser check from `notes/`:
+
+```sh
+CHROMIUM_EXECUTABLE_PATH=/usr/bin/brave go run tests/attachment-browser-mockup.go
+```
+
+It checks both full pages and all four notebook fixtures at 320/390/768/1440 pixels,
+categories, search, theme navigation, keyboard/focus, confirmation cancellation,
+simulated failures, failed receipt retry, counts, loaded assets and alignment.
+Screenshots live alongside the pages. Requests are local GETs; search values are
+not submitted. These are static fixtures, with no production service changes.
+
+Verification passed with headless Brave/Chromium in both themes across 32
+notebook layouts. Search, sample download, keyboard categories, theme context,
+confirmation/Escape/focus, simulated conflicts/failures, real receipt failure and
+retry, counts, assets, overflow and control/icon alignment passed. Twenty
+screenshots were saved, with representative desktop/mobile, category, empty and
+confirmation screenshots visually reviewed in both themes. Local references,
+unique IDs, account-header equality and whitespace checks passed. Preview servers
+and browsers were stopped. The loopback/browser check required sandbox escalation;
+no production build, vet, service tests, live SSO/S3, publication or deployment ran.
+
 ## Save-time attachments proposal
 
 Open the existing-note editor in [light](attachments.html) or

@@ -41,7 +41,7 @@ type App struct {
 }
 
 func New(c config.Config, e *index.Engine) (*App, error) {
-	t, err := template.New("page").Funcs(template.FuncMap{"query": url.QueryEscape, "base": path.Base, "attachmentURL": func(book, key string) string {
+	t, err := template.New("page").Funcs(template.FuncMap{"query": url.QueryEscape, "base": path.Base, "attachmentSize": attachmentSize, "attachmentURL": func(book, key string) string {
 		return (&url.URL{Path: "/v1/attachments/" + key, RawQuery: "notebook=" + url.QueryEscape(book)}).String()
 	}, "noteURL": func(book, key string) string {
 		return (&url.URL{Path: "/v1/notes/" + key, RawQuery: "notebook=" + url.QueryEscape(book)}).String()
@@ -118,6 +118,9 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("GET /edit", a.notebook((*App).edit))
 	mux.HandleFunc("GET /note", a.notebook((*App).readPage))
 	mux.HandleFunc("GET /tags", a.notebook((*App).tagsPage))
+	mux.HandleFunc("GET /attachments", a.notebook((*App).attachmentBrowser))
+	mux.HandleFunc("GET /attachments/remove", a.notebook((*App).confirmOrphanRemoval))
+	mux.HandleFunc("POST /attachments/orphan/delete", a.notebook((*App).deleteOrphanForm))
 	mux.HandleFunc("POST /preview", a.notebook((*App).preview))
 	mux.HandleFunc("POST /attachments/delete", a.notebook((*App).deleteAttachmentForm))
 	mux.HandleFunc("POST /save", a.notebook((*App).save))
@@ -177,6 +180,9 @@ func (a *App) fail(w http.ResponseWriter, r *http.Request, err error) {
 	status := 503
 	msg := "Dependency unavailable; retry later"
 	switch {
+	case errors.Is(err, errAttachmentParentExists):
+		status = 409
+		msg = "The parent note exists again. The attachment was kept; refresh the list."
 	case errors.Is(err, store.ErrBucket):
 		status = 422
 		msg = "Bucket is fixed by the connection"
@@ -201,6 +207,9 @@ func (a *App) fail(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, storage.ErrConflict):
 		status = 412
 		msg = "Object changed; reload and compare before saving"
+		if r.URL.Path == "/attachments/remove" || r.URL.Path == "/attachments/orphan/delete" {
+			msg = "Attachment changed since listing. The file was kept; refresh the list."
+		}
 	case errors.Is(err, storage.ErrPath):
 		status = 400
 		msg = "Invalid object path"
@@ -211,7 +220,7 @@ func (a *App) fail(w http.ResponseWriter, r *http.Request, err error) {
 	if status == 503 {
 		a.logFailure(w, r, err)
 	}
-	if !a.defaultNotebookError(w, r, msg, status) && !a.connectionError(w, r, msg, status) && !a.notebookError(w, r, msg, status) {
+	if !a.attachmentBrowserError(w, r, msg, status) && !a.defaultNotebookError(w, r, msg, status) && !a.connectionError(w, r, msg, status) && !a.notebookError(w, r, msg, status) {
 		http.Error(w, msg, status)
 	}
 }
@@ -535,6 +544,12 @@ type View struct {
 	Rendered                                               template.HTML
 	Modified                                               time.Time
 	Attachments                                            []Attachment
+	BrowseAttachments                                      []BrowserAttachment
+	AttachmentDelete                                       *BrowserAttachment
+	AttachmentBrowser, AttachmentChecksFailed              bool
+	AttachmentDialog                                       bool
+	AttachmentTotal                                        int
+	AttachmentCategory, BrowserURL                         string
 	MaxAttachmentBytes                                     int64
 	Notebook                                               store.Notebook
 	Notebooks                                              []store.Notebook
@@ -583,7 +598,7 @@ func (a *App) render(w http.ResponseWriter, r *http.Request, v View, status int)
 	}
 	if a.Notebook.ID != "" {
 		var err error
-		v.Total, v.Tags, err = a.librarySummary(r)
+		v.Total, v.AttachmentTotal, v.Tags, err = a.librarySummary(r)
 		if err != nil && !v.Editing {
 			a.fail(w, r, err)
 			return

@@ -1,0 +1,81 @@
+/* Notebook attachment browser, sharing the Notes shell and palettes. */
+.browser-title { display:flex; align-items:center; gap:.8rem; margin:.4rem 0 .65rem; }
+.browser-title h1 { margin:0; }
+.attachment-categories { display:flex; justify-content:start; gap:.4rem; border-bottom:1px solid var(--notes-rule); margin-bottom:1.6rem; padding-bottom:.75rem; }
+.attachment-categories a { background:transparent; color:var(--pico-muted-color); border-color:transparent; min-height:44px; padding:.55rem .8rem; }
+.attachment-categories a[aria-current="page"] { background:var(--pico-card-background-color); border-color:var(--pico-primary); color:var(--pico-primary); font-weight:650; }
+.attachment-categories .badge { min-width:1.5rem; justify-content:center; padding:.1rem .4rem; }
+.browser-columns { display:grid; grid-template-columns:minmax(0,1fr) 260px; gap:1.7rem; align-items:start; }
+.browser-main { min-width:0; }
+.attachment-search { display:flex; align-items:end; gap:.75rem; margin:0 0 1.4rem; }
+.attachment-search label { flex:1; min-width:0; margin:0; }
+.attachment-search button { margin:0; height:2.8rem; width:auto; flex-shrink:0; }
+.attachment-search input { margin:.45rem 0 0; }
+.browser-summary { display:flex; align-items:center; justify-content:space-between; gap:1rem; margin-bottom:.7rem; }
+.browser-summary p { margin:0; font-size:.8rem; font-weight:600; }
+.browser-summary small { font-size:.75rem; }
+.attachment-results { padding:0; overflow:hidden; }
+.attachment-results ul { list-style:none; padding:0; margin:0; }
+.browser-row,.browser-table-heading { display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) 78px; align-items:center; gap:1rem; padding:1.15rem; }
+.browser-table-heading { padding-block:.65rem; background:var(--pico-card-sectioning-background-color); font-size:.7rem; font-weight:600; color:var(--pico-muted-color); }
+.browser-row { margin:0; list-style:none; border-top:1px solid var(--notes-rule); }
+.browser-file { display:flex; align-items:center; gap:.75rem; min-width:0; }
+.browser-file>div { min-width:0; }
+.browser-file p { font-size:.84rem; line-height:1.5; margin:0; font-weight:550; overflow-wrap:anywhere; }
+.browser-symbol { display:grid; place-items:center; flex-shrink:0; width:32px; height:38px; border:1px solid var(--notes-rule); border-radius:.3rem; color:var(--pico-muted-color); background:var(--pico-card-sectioning-background-color); }
+.browser-file small,.browser-parent small { display:block; font-size:.7rem; line-height:1.5; margin-top:.2rem; overflow-wrap:anywhere; }
+.browser-parent { min-width:0; font-size:.8rem; }
+.browser-parent a { color:var(--pico-h2-color); text-decoration:none; }
+.browser-parent a:hover { text-decoration:underline; }
+.browser-parent .badge { vertical-align:middle; }
+.browser-actions { display:flex; flex-direction:column; align-items:start; justify-self:end; font-size:.75rem; }
+.browser-actions a { display:inline-flex; align-items:center; min-height:44px; }
+.browser-actions .remove-orphan { color:#a34047; }
+@media(prefers-color-scheme:dark) { .browser-actions .remove-orphan { color:#f1a4a7; } }
+.attachment-guide article { padding:1.35rem; }
+.guide-symbol { display:flex; margin-bottom:1rem; color:var(--pico-muted-color); }
+.attachment-guide h2 { font-size:1rem; margin:0 0 .75rem; }
+.attachment-guide p { font-size:.8rem; line-height:1.65; margin-bottom:1rem; }
+.retention-note { border-left:3px solid #c5a65d; padding:.1rem 0 .1rem .85rem; margin:1.3rem 0; }
+.retention-note strong { font-size:.78rem; }
+.retention-note p { margin:.3rem 0 0; }
+.attachment-guide details { border-top:1px solid var(--notes-rule); padding-top:1rem; margin:0; }
+.attachment-guide summary { font-size:.78rem; line-height:1.6; }
+.attachment-guide details p { margin:1rem 0 0; }
+.browser-index-note,.readonly-note { font-size:.75rem; color:var(--pico-muted-color); margin:1rem 0 0; }
+.readonly-note { margin:0 0 1rem; }
+.attachment-empty { padding:2.5rem 1.4rem; text-align:center; }
+.empty-symbol { display:block; color:var(--pico-muted-color); margin-bottom:.8rem; }
+.attachment-empty h2 { margin-bottom:.65rem; }
+.attachment-empty p { font-size:.85rem; color:var(--pico-muted-color); margin:0 auto 1rem; max-width:24rem; }
+@media(max-width:1200px) { .browser-columns { grid-template-columns:minmax(0,1fr); } .attachment-guide article { max-width:none; } }
+@media(max-width:760px) {
+  .sidebar .notebook-context { display:block; padding-top:.6rem; margin-top:.3rem; }
+  .sidebar .notebook-context .eyebrow,.sidebar nav.context-tags { display:none; }
+  .sidebar .notebook-context nav ul { display:flex; flex-wrap:wrap; }
+  .sidebar .notebook-context nav a { gap:.4rem; }
+  .sidebar .notebook-context .nav-count { margin-left:.2rem; }
+  .attachment-categories { gap:.3rem; }
+  .attachment-categories a { padding:.5rem .55rem; font-size:.8rem; gap:.4rem; }
+  .browser-table-heading { display:none; }
+  .browser-row { grid-template-columns:minmax(0,1fr) 73px; gap:.6rem .75rem; padding:1rem; }
+  .browser-row:first-child { border-top:0; }
+  .browser-file { grid-column:1; }
+  .browser-parent { grid-column:1; padding-left:calc(32px + .75rem); }
+  .browser-actions { grid-column:2; grid-row:1 / 3; align-self:center; }
+  .browser-file p { font-size:.82rem; }
+  .browser-columns { gap:1.5rem; }
+}
+
+:root .sidebar #attachments-nav[aria-current="page"] { color:#202e50; background:#fff1cb; text-decoration:none; font-weight:650; }
+@media(prefers-color-scheme:dark) { :root .sidebar #attachments-nav[aria-current="page"] { color:#ffd27d; background:#3a3226; } }
+#attachment-list-feedback:empty { display:none; }
+#attachment-list-feedback:not(:empty) { margin-bottom:1rem; }
+#attachment-dialog article,.attachment-confirm-card { max-width:30rem; padding:1.5rem; }
+#attachment-dialog article { width:calc(100% - 2rem); }
+#attachment-delete-title { font-size:1.25rem; margin-bottom:1rem; }
+.delete-filename { font-weight:600; font-size:.9rem; overflow-wrap:anywhere; }
+#attachment-delete-copy { font-size:.87rem; }
+.attachment-delete-actions { display:flex; justify-content:end; flex-wrap:wrap; gap:.65rem; margin-top:1.5rem; }
+.attachment-delete-actions button { margin:0; width:auto; }
+[data-orphan-delete] { margin:0; }

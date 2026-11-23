@@ -21,12 +21,14 @@ func TestPanelNavigationDestinations(t *testing.T) {
 	book := store.Notebook{ID: "book-id", Name: "Notebook", SecretID: "recovery-id"}
 	connection := store.Connection{ID: "connection-id", Name: "S3"}
 	views := map[string]View{
-		"library":     {Notebook: book, Notebooks: []store.Notebook{book, {ID: "other-book"}}, Writable: true, Query: "search", Tag: "tag", Tags: []TagCount{{Name: "tag"}}, Notes: []Note{{Key: "note.md", Title: "Note", Tags: []string{"tag"}}}, HasNext: true, Offset: 50},
-		"reader":      {Notebook: book, Reading: true, Writable: true, Key: "note.md", Title: "Note", NoteTags: []string{"tag"}, Attachments: []Attachment{{Key: "note.md/file.pdf"}}, Rendered: renderMarkdown("[Note](other.md) [File](file.pdf) [External](https://example.com) [Section](#heading)", book.ID, "note.md")},
-		"editor":      {Notebook: book, Editing: true, Writable: true, Key: "note.md", ETag: `"etag"`, Attachments: []Attachment{{Key: "note.md/file.pdf", WriteETag: `"etag"`}}},
-		"connections": {StoragePage: true, Connections: []store.Connection{connection}, EditConnection: &connection, ConnectionForm: true},
-		"notebooks":   {NotebooksPage: true, NotebookCards: []NotebookCard{{Notebook: book}}, Connections: []store.Connection{connection}, EditNotebook: &book, NotebookForm: true},
-		"first-use":   {StorageNeeded: true},
+		"attachment-browser":      {Notebook: book, Notebooks: []store.Notebook{book}, Writable: true, AttachmentBrowser: true, AttachmentCategory: "all", BrowseAttachments: []BrowserAttachment{{Attachment: Attachment{Key: "missing.md/file.txt"}, NoteKey: "missing.md", Orphan: true, RemoveURL: "/attachments/remove?notebook=book-id&key=missing.md%2Ffile.txt&etag=%22etag%22"}}},
+		"attachment-confirmation": {Notebook: book, Writable: true, AttachmentBrowser: true, AttachmentDelete: &BrowserAttachment{Attachment: Attachment{Key: "missing.md/file.txt", WriteETag: `"etag"`}}, BrowserURL: "/attachments?notebook=book-id&category=orphaned"},
+		"library":                 {Notebook: book, Notebooks: []store.Notebook{book, {ID: "other-book"}}, Writable: true, Query: "search", Tag: "tag", Tags: []TagCount{{Name: "tag"}}, Notes: []Note{{Key: "note.md", Title: "Note", Tags: []string{"tag"}}}, HasNext: true, Offset: 50},
+		"reader":                  {Notebook: book, Reading: true, Writable: true, Key: "note.md", Title: "Note", NoteTags: []string{"tag"}, Attachments: []Attachment{{Key: "note.md/file.pdf"}}, Rendered: renderMarkdown("[Note](other.md) [File](file.pdf) [External](https://example.com) [Section](#heading)", book.ID, "note.md")},
+		"editor":                  {Notebook: book, Editing: true, Writable: true, Key: "note.md", ETag: `"etag"`, Attachments: []Attachment{{Key: "note.md/file.pdf", WriteETag: `"etag"`}}},
+		"connections":             {StoragePage: true, Connections: []store.Connection{connection}, EditConnection: &connection, ConnectionForm: true},
+		"notebooks":               {NotebooksPage: true, NotebookCards: []NotebookCard{{Notebook: book}}, Connections: []store.Connection{connection}, EditNotebook: &book, NotebookForm: true},
+		"first-use":               {StorageNeeded: true},
 	}
 	for name, view := range views {
 		t.Run(name, func(t *testing.T) {

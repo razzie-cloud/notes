@@ -1,0 +1,1 @@
+Harmless orphaned-attachment sample. No real server logs.

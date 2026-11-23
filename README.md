@@ -118,6 +118,16 @@ preview. Use the attachment filename, with `%20` for spaces. Images appear after
 uploading; remote images and raw HTML remain blocked. Preview never saves a draft.
 Search and attachment lists update in the background.
 
+Open **Attachments** in the current notebook's sidebar to browse its files,
+search filenames or parent note paths, and download attachments. **Orphaned**
+shows files whose parent note is confirmed missing in storage. Deleting or
+externally moving a note retains its attachments; Notes never cleans them up
+automatically. Writable notebooks offer confirmed deletion of an orphan, with
+fresh parent and file checks. Read-only notebooks allow browsing and downloads.
+Lists use 50-item pages and update with the background index; orphan counts
+describe the verified files on the current page. Notebook switching keeps the
+attachment browser open. The sidebar links remain available on mobile.
+
 ## Run locally
 
 In the parent checkout, set local passwords in `.env`, including `S3_DEV_PASSWORD`:

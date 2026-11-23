@@ -34,26 +34,26 @@ type Attachment struct {
 	ETag      string `json:"etag"`
 }
 
-func (a *App) librarySummary(r *http.Request) (int, []TagCount, error) {
-	var total int
-	err := a.Engine.Pool.QueryRow(r.Context(), `SELECT count(*) FROM objects WHERE scope=$1 AND owner=$2 AND kind='notes'`, a.Engine.Scope, owner(r)).Scan(&total)
+func (a *App) librarySummary(r *http.Request) (int, int, []TagCount, error) {
+	var total, attachments int
+	err := a.Engine.Pool.QueryRow(r.Context(), `SELECT count(*) FILTER(WHERE kind='notes'),count(*) FILTER(WHERE kind='attachments') FROM objects WHERE scope=$1 AND owner=$2`, a.Engine.Scope, owner(r)).Scan(&total, &attachments)
 	if err != nil {
-		return 0, nil, err
+		return 0, 0, nil, err
 	}
 	rows, err := a.Engine.Pool.Query(r.Context(), `SELECT tag,count(*) FROM objects CROSS JOIN LATERAL unnest(tags) AS tag WHERE scope=$1 AND owner=$2 AND kind='notes' GROUP BY tag ORDER BY count(*) DESC,tag LIMIT 200`, a.Engine.Scope, owner(r))
 	if err != nil {
-		return 0, nil, err
+		return 0, 0, nil, err
 	}
 	defer rows.Close()
 	tags := []TagCount{}
 	for rows.Next() {
 		var tag TagCount
 		if err := rows.Scan(&tag.Name, &tag.Count); err != nil {
-			return 0, nil, err
+			return 0, 0, nil, err
 		}
 		tags = append(tags, tag)
 	}
-	return total, tags, rows.Err()
+	return total, attachments, tags, rows.Err()
 }
 
 func (a *App) attachmentList(r *http.Request, note string) ([]Attachment, error) {

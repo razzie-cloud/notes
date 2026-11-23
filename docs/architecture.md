@@ -41,7 +41,8 @@ owns the library count, Browse tags link and wrapping inline hashtags; switching
 notebooks clears the previous notebook's search/tag filters. Manage notebooks
 and Connections remain separate settings links. The read-only lock reflects
 notebook or connection policy; this display metadata never authorizes writes.
-Mobile shows the notebook links in two columns and hides the contextual tag area.
+Mobile shows the notebook links in two columns, keeps All notes / Attachments /
+Browse tags visible, and hides the contextual hashtags.
 
 Default notebook preferences live in durable `notebook_preferences` rows keyed by
 owner UUID. A composite foreign key references that owner's notebook and deletes
@@ -72,7 +73,7 @@ Run the opt-in browser regression with an installed Chromium browser:
 
 ```sh
 NOTES_BROWSER_TEST=1 CHROMIUM_EXECUTABLE_PATH=/path/to/chromium \
-  go test ./internal/app -run 'Test(NotesNavigation|NotebookSidebar|DefaultNotebook|Attachments)Browser$' -v
+  go test ./internal/app -run 'Test(NotesNavigation|NotebookSidebar|DefaultNotebook|Attachments|AttachmentOverview)Browser$' -v
 ```
 
 It renders production templates/assets with local request fixtures, covering
@@ -89,6 +90,11 @@ in-memory S3 fixture. It covers new/existing notes, progress, pending/attached
 removal, partial upload/retry, conflicts, expired sessions and read-only controls.
 These
 checks do not establish live SSO or production S3 acceptance.
+
+The attachment overview browser check also needs the disposable database. It
+uses real handlers and S3 fixtures for sidebar/category/search navigation,
+downloads, confirmation, conditional deletion, retained files on failures,
+history, read-only/empty notebooks and editor draft protection.
 
 ## Storage configuration
 
@@ -309,6 +315,40 @@ when a note is deleted/renamed. Their owner can retrieve/delete them by API even
 the note is absent. Attachments default to downloads with application/octet-stream
 and nosniff. The same owner/notebook-scoped route accepts `inline=1` only for
 byte-sniffed raster images; HTML/SVG and other content are rejected with 415.
+
+The notebook-scoped `/attachments` browser lists indexed attachments with parent
+titles/paths and literal case-insensitive filename/path/title search. A stable
+key order and 50-candidate pages bound requests. The Orphaned category first
+selects entries with no indexed parent, then HEAD-checks their parent in S3;
+an existing but unindexed note excludes its file. All attachments also checks
+displayed parents, including indexed parents removed out of band. Only an
+authoritative not-found response marks an orphan. Failed/expired checks produce
+an unavailable state and no delete control. A five-second page budget, two-second
+individual checks and per-page parent deduplication bound dependency work.
+New attachments and note deletions remain eventually consistent with indexing.
+Global totals are indexed totals; the orphan summary counts verified files on
+the current candidate page, which can be empty even when later pages have files.
+
+Writable orphan rows obtain a current client-facing file validator and load a
+confirmation through `/attachments/remove`. Its ordinary GET also provides a
+full-page fallback. `POST /attachments/orphan/delete` requires the confirmation,
+scoped key and unchanged validator. It takes attachment and parent-note object
+locks before policy/physical locks, retains them through the parent absence
+recheck and conditional delete, and rejects a restored parent. Managed storage
+rechecks current notebook/connection policy on the same transaction. Ordinary
+editor/API attachment removal remains independent and supports existing notes.
+
+Successful orphan deletion queues reconciliation and attempts an immediate index
+refresh; an index failure cannot turn a completed S3 deletion into a failed
+response. HTMX refreshes the existing layout/history entry with search/category
+preserved; native forms redirect. Cancellation, validation failures and failed
+pre-deletion checks retain the file. An unacknowledged deletion requires a fresh
+listing to establish its outcome. No automatic cleanup or bulk/reattach operation is added. As with
+other S3 operations, external writers are outside application locks; restoring
+a parent through an external client between its HEAD and the attachment DELETE
+is not an atomic cross-object transaction. Shared aliases using independent
+notebook/connection coordination have the same limitation.
+
 The explicit-save UI follows the
 reviewed mockups: sidebar, library rows, tag collections, reader, split Markdown
 editor and contextual connection and notebook forms. Goldmark renders reading and live preview
@@ -449,6 +489,9 @@ also notebook-scoped; they do not grant access to another owner's configuration.
 | `GET /note?key=<path>.md` | Authoritative rendered reader, scoped attachment downloads |
 | `GET /edit?key=<path>.md`, `POST /save` | Split editor and explicit save with draft retention; JSON Accept returns key/etag/front_matter |
 | `GET /tags` | Notebook-scoped tag collections |
+| `GET /attachments?category=all\|orphaned&q=text&offset=0` | Notebook attachment browser; at most 50 indexed candidates per page, storage-checked parents |
+| `GET /attachments/remove?key=<path>.md/<filename>&etag=<validator>` | Writable orphan confirmation, fragment or full page |
+| `POST /attachments/orphan/delete` | Confirmed orphan deletion with parent recheck, current validator and read-only/owner/notebook checks |
 | `POST /preview` | Bounded Markdown-to-HTML preview, without persistence |
 | `POST /attachments/delete` | Owner/notebook-scoped conditional removal; JSON Accept returns 204, native forms redirect |
 | `GET /v1/notes?q=words&tag=exact&limit=50&offset=0` | Indexed JSON; max 100 results, max offset 1,000,000 |

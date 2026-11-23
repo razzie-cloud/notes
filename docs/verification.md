@@ -1,5 +1,56 @@
 # Implementation verification
 
+## Attachment browser (2026-11-23)
+
+Notes implements the reviewed attachment browser at `/attachments`, reached from
+the selected notebook's sidebar on desktop and mobile. All / Orphaned categories,
+literal filename/path/title search, downloads and pagination use the normal HTMX
+layout navigation. Notebook switching retains the browser. Writable orphan rows
+open a confirmation with safe initial focus and native form/page fallbacks.
+
+The index supplies bounded candidate pages and global file totals. Storage checks
+establish parent absence; a missing index row, unreadable parent or timed-out check
+cannot enable deletion. Orphan summaries count the confirmed entries on the
+current candidate page rather than claiming an unchecked notebook-wide total.
+Deletion locks the file and parent note, rechecks parent absence and the current
+file validator, and retains managed owner/notebook/read-only policy checks.
+Files remain stored when notes disappear; no automatic cleanup runs.
+
+Validation used a disposable loopback PostgreSQL container, random test schemas,
+in-memory S3 and headless Brave/Chromium:
+
+- `gofmt`, `go build ./...`, `go vet ./...`, `go test ./...` and
+  `go test -race ./...` passed. Both full suites passed 192 tests. Integration
+  cases cover plain/encrypted notebooks with S3 preconditions enabled/disabled,
+  unindexed parents, unknown storage state, restored parents, stale validators,
+  owner isolation, invalid keys, read-only policy, literal search, 50-candidate
+  pagination, immediate index repair and the parent lock held during deletion.
+- All five maintained browser regressions passed:
+  `TestAttachmentOverviewBrowser`, `TestAttachmentsBrowser`,
+  `TestNotesNavigationBrowser`, `TestNotebookSidebarBrowser` and
+  `TestDefaultNotebookBrowser`. The new overview test exercises real handlers,
+  downloads and deletion in both themes at 320/390/768/1440 pixels, including
+  keyboard categories, sidebar state, search/history, stable shell, confirmation
+  cancellation/reopening, history while a confirmation is open, deletion without
+  extra history entries, retained filters, failures/retry, restored parents,
+  read-only/empty notebook switching and dirty-editor navigation guards.
+- Twenty overview screenshots were captured under
+  `/tmp/notes-attachment-browser-<theme>-<state>-<width>.png`. Representative
+  desktop/mobile, list, empty, read-only and confirmation images were visually
+  reviewed in both themes. Search/button widths, baselines, file icons, action
+  touch targets, assets, headings, overflow and CSP checks passed. Browser testing
+  corrected a rapid confirmation reopen/submit binding race; screenshot review
+  corrected inherited Pico submit widths and mobile tag visibility.
+- Shared account-header CSS equality and Git whitespace checks passed. The
+  temporary HTTP/browser fixtures and PostgreSQL container were removed. Local
+  sockets and browser execution required sandbox escalation.
+
+No migration or dependency changes were required. Live SSO, external S3 providers,
+publication and deployment were not exercised. Indexed listings remain eventually
+consistent; external writers and independently coordinated mappings cannot share
+an atomic transaction for parent restoration and attachment deletion. An
+unacknowledged deletion must be checked by refreshing its listing.
+
 ## Save-time attachment queue (2026-11-23)
 
 The production editor implements the reviewed attachment mockups: repeated

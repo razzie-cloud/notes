@@ -66,6 +66,13 @@
   before creation. Attachment removal uses its existing form route with JSON/204
   enhancement, retaining drafts and pending files. Preserve native form responses,
   current write validators, busy/draft history guards and cleanup after swaps.
+- The sidebar attachment browser pages the owner/notebook index, then checks
+  parent notes in storage. Only authoritative absence marks an orphan; failed or
+  expired checks must never enable deletion. Orphan removal locks attachment and
+  parent before policy/physical locks, rechecks absence and the current validator,
+  and preserves managed read-only checks on the same transaction. S3 success
+  remains success if indexing fails. Attachments are never automatically cleaned
+  up. Keep native confirmation/forms, HTMX history, downloads and draft guards.
 - Use the shared `static/account-header.css`, identical to Gateway and Files:
   shield, gateway-linked username and inline Administrator badge only for the
   verified signed admin role. Use public `gatewayidentity.AccountURL`, never the
