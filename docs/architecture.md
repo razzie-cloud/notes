@@ -8,7 +8,7 @@ S3 credentials in its UI, following Files, with optional rclone encryption.
 Library, notebook selection, tags, pagination, reader/editor and settings links
 use locally scoped HTMX navigation. Each updates `#app-layout`, including the
 sidebar's active state, counts and notebook context, while the header and dialog
-controllers remain in place. The service link follows the current notebook and
+controllers remain in place. The service link opens `/`, resolving the account's default notebook;
 the document title follows the returned page. Direct URLs still render complete
 pages. Downloads, attachments, external links and new-tab actions remain native;
 relative Markdown links to other notes use the reader panel.
@@ -31,18 +31,46 @@ and Connections remain separate settings links. The read-only lock reflects
 notebook or connection policy; this display metadata never authorizes writes.
 Mobile shows the notebook links in two columns and hides the contextual tag area.
 
+Default notebook preferences live in durable `notebook_preferences` rows keyed by
+owner UUID. A composite foreign key references that owner's notebook and deletes
+only the preference when its notebook is removed. `POST /notebooks/{id}/default`
+atomically inserts/replaces the preference from an owned notebook; it does not
+change notebook revisions, storage policy or S3 data. Concurrent choices have a
+single last committed value. Read-only notebooks remain eligible.
+
+Migration 00008 saves the current alphabetical fallback for existing accounts
+without an explicit preference, preserving existing choices. An AFTER INSERT
+trigger saves a user's first notebook as the default in its creation transaction.
+Later creations and renames retain that preference; concurrent first creations
+reserve a single preference without overwriting one another. Rolling back creation
+also rolls back the default. Removing every notebook allows the next first
+notebook to establish a new saved default.
+
+Notebook lists mark the saved default, falling back to the first notebook by
+name/ID if there is no preference. Browser routes without `?notebook=` use this
+choice; explicit links take precedence. API requests still require an explicit
+notebook when multiple mappings exist. The library and notebook cards submit
+ordinary POST forms with HTMX enhancement. Success refreshes the layout and
+sidebar without pushing a history entry, retaining library search/tag/offset.
+Errors retain the page and retry controls. Native forms redirect with 303 to a
+server-selected library or notebook-list URL. These preferences belong in normal
+PostgreSQL settings backups, separately from the disposable content index.
+
 Run the opt-in browser regression with an installed Chromium browser:
 
 ```sh
 NOTES_BROWSER_TEST=1 CHROMIUM_EXECUTABLE_PATH=/path/to/chromium \
-  go test ./internal/app -run 'Test(NotesNavigation|NotebookSidebar)Browser$' -v
+  go test ./internal/app -run 'Test(NotesNavigation|NotebookSidebar|DefaultNotebook)Browser$' -v
 ```
 
 It renders production templates/assets with local request fixtures, covering
 draft guards, fresh history, overlapping navigation, native saves, preview
 initialization and auth-error recovery. The sidebar check covers four notebook
 states across both themes and four widths, inline tag filters, read-only/empty
-states, long names and alignment. It does not verify live SSO or S3.
+states, long names and alignment. The default-notebook check additionally needs
+a disposable loopback `TEST_DATABASE_URL`; it exercises real handlers, migrations,
+preference writes and in-memory S3 content in both themes at four widths. These
+checks do not establish live SSO or production S3 acceptance.
 
 ## Storage configuration
 

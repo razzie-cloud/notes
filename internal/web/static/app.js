@@ -45,9 +45,6 @@
       stopPreview();
       state = editor ? { editor, dirty: editor.dataset.failed === "true", revision: 0 } : null;
     }
-    const notebook = document.getElementById("main")?.dataset.notebook;
-    const home = document.querySelector(".service-name");
-    if (home && notebook !== undefined) home.href = "/?notebook=" + encodeURIComponent(notebook);
   }
   function navigationError(message, destination = location.href) {
     if (!returning && location.href !== rendered.url) restorePosition(rendered);
@@ -151,7 +148,7 @@
   });
   document.addEventListener("htmx:afterSettle", event => {
     if (event.target.id !== "app-layout") return;
-    document.getElementById("main")?.focus({ preventScroll: true });
+    (document.getElementById("default-confirmation") || document.getElementById("main"))?.focus({ preventScroll: true });
   });
   document.addEventListener("htmx:sendError", event => {
     if (event.detail.target?.id !== "app-layout") return;

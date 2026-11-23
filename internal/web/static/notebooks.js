@@ -30,7 +30,7 @@
     if (event.detail.target === content) opener = event.detail.elt;
   });
   document.addEventListener("htmx:beforeSwap", event => {
-    if (event.detail.xhr.status >= 400 && ["notebook-feedback", "notebook-list-feedback"].includes(event.detail.target.id)) {
+    if (event.detail.xhr.status >= 400 && ["notebook-feedback", "notebook-list-feedback", "default-feedback"].includes(event.detail.target.id)) {
       event.detail.shouldSwap = true;
       event.detail.isError = false;
     }
@@ -48,7 +48,7 @@
       if (dialog.open) closeDialog();
       document.getElementById("add-notebook")?.focus();
     }
-    if (["notebook-feedback", "notebook-list-feedback"].includes(target.id)) {
+    if (["notebook-feedback", "notebook-list-feedback", "default-feedback"].includes(target.id)) {
       target.focus();
       target.scrollIntoView({ block: "nearest" });
     }
@@ -62,6 +62,13 @@
   });
   document.addEventListener("htmx:sendError", event => {
     const form = event.detail.elt.closest("[data-notebook-form]");
+    const defaultForm = event.detail.elt.closest(".default-form");
+    if (defaultForm) {
+      const feedback = document.getElementById("default-feedback");
+      feedback.textContent = "The default change could not be confirmed. Reload the page to check it, or try again.";
+      feedback.focus();
+      feedback.scrollIntoView({ block: "nearest" });
+    }
     if (!form) return;
     const feedback = form.querySelector("#notebook-feedback");
     feedback.textContent = "Notebook could not be saved. Your entries are still here; check your connection and retry.";

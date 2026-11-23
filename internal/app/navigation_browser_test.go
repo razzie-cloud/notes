@@ -107,7 +107,7 @@ el('.library-tools a').click();
 await wait(()=>!location.search.includes('q='));
 el('[aria-label=Notebooks] a[href="/?notebook=book-two"]').click();
 await wait(()=>location.search.includes('book-two')&&el('#main').dataset.notebook==='book-two');
-assert(el('.service-name').href.includes('book-two'),'stale header notebook');
+assert(el('.service-name').getAttribute('href')==='/','service opens default');
 assert(el('[aria-label=Notebooks] [aria-current=true]').textContent.includes('Second notebook'),'stale selected notebook');
 assert(!document.querySelector('.notebook-picker'),'dropdown still present');
 el('.context-tags a').click();

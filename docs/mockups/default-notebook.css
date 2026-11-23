@@ -1,0 +1,30 @@
+/* Default preference proposal; reuse the current notebook shell and palettes. */
+.default-title { display:flex; align-items:center; gap:.8rem 1.1rem; flex-wrap:wrap; margin:.4rem 0 .65rem; }
+.default-title h1 { margin:0; }
+.default-controls { display:flex; align-items:center; }
+.default-action { min-height:36px; padding:.4rem .7rem; font-size:.78rem; margin:0; }
+.default-action .icon,.default-badge .icon,.sidebar-default .icon { width:16px; height:16px; }
+.default-badge { gap:.4rem; color:#886229; background:#fbf2e2; padding:.4rem .6rem; }
+.default-badge .icon,.sidebar-default .icon { fill:currentColor; }
+.sidebar-default { display:flex; align-items:center; color:#997121; flex-shrink:0; }
+.sidebar-default .icon { width:14px; height:14px; }
+.notebook-list nav a { gap:.55rem; }
+.notebook-actions { gap:.65rem; min-height:65px; }
+.notebook-actions .default-action { font-size:.82rem; padding:.58rem .75rem; }
+.notebook-actions .default-badge { min-height:40px; }
+.notebook-card-heading { margin-bottom:.8rem; }
+.notebook-card-heading h2 { line-height:1.4; overflow-wrap:anywhere; }
+.notebook-card[data-is-default] { border-color:#c5a65d; }
+.default-receipt { margin-bottom:1.4rem; }
+.default-receipt .muted { display:block; margin-top:.2rem; font-size:.75rem; }
+.default-badge:focus { outline:2px solid var(--pico-primary); outline-offset:3px; }
+[data-theme="dark"] .default-badge { color:#e9c57e; background:#3b3224; }
+[data-theme="dark"] .sidebar-default { color:#e9c57e; }
+[data-theme="dark"] .notebook-card[data-is-default] { border-color:#a58a52; }
+@media(max-width:760px) {
+  .default-title { gap:.65rem; }
+  .default-title .default-action { min-height:40px; }
+  .sidebar .notebook-list nav a { gap:.35rem; }
+  .sidebar .notebook-list nav a>.icon { width:17px; height:17px; }
+  .notebook-actions { align-items:center; }
+}

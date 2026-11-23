@@ -1,5 +1,88 @@
 # Notes design concept
 
+## Default notebook proposal
+
+Open the library in [light](default-notebook.html) or
+[dark](dark/default-notebook.html), and the notebook management page in
+[light](default-notebooks.html) or [dark](dark/default-notebooks.html).
+These focused previews use the current notebook sidebar instead of the former
+dropdown. Existing add/edit/remove flows remain in the earlier notebook previews.
+
+- **Make default** sits beside the current notebook title and on each non-default
+  notebook card. A filled star and **Default notebook** badge replace the action
+  for the chosen notebook; a small sidebar star identifies it while browsing others.
+- The default is a personal preference. Selecting another notebook does not change
+  it. Read-only and empty notebooks can also be the default.
+- Click **Open Notes** in the preview bar, or the **Notes** service link, to open
+  the chosen default. Explicit notebook links still open their requested notebook.
+- Four authored HTMX receipts simulate preference changes. Only the sample notebook
+  identifier is kept in sessionStorage, shared by these previews in the same tab.
+  Closing the tab resets the demo; this is not an account setting or a backend write.
+- Failed receipt requests preserve the previous default and allow retry. Feedback
+  stays near the workspace heading, and focus moves to the replacement badge.
+
+Screenshots of the library action:
+[light desktop](default-notebook-action-desktop.png),
+[light mobile](default-notebook-action-mobile.png),
+[dark desktop](dark/default-notebook-action-desktop.png),
+[dark mobile](dark/default-notebook-action-mobile.png).
+After choosing a default:
+[light desktop](default-notebook-desktop.png),
+[light mobile](default-notebook-mobile.png),
+[dark desktop](dark/default-notebook-desktop.png),
+[dark mobile](dark/default-notebook-mobile.png).
+Notebook management:
+[light desktop](default-notebooks-desktop.png),
+[light mobile](default-notebooks-mobile.png),
+[dark desktop](dark/default-notebooks-desktop.png),
+[dark mobile](dark/default-notebooks-mobile.png).
+
+Verification: headless Brave/Chromium checked both full pages and all four notebook
+states in both themes at 320, 390, 768 and 1440 pixels (40 layouts). Checks covered
+one heading, loaded assets, overflow, visible account identity, heading/control
+alignment after HTMX swaps, setting defaults from both screens, opening the
+default on launch, explicit notebook links, read-only/empty notebooks, theme
+navigation, focus, and two deliberately failed receipt requests followed by retry.
+A focused follow-up checked Enter activation, the focus outline, library theme
+roundtrips and local search/reset without transmitting entered text.
+All requests were local GETs without submitted form data. No unexpected runtime,
+CSP, console or HTTP failures occurred. Twelve screenshots were saved and visually
+reviewed. Relative-reference and Git whitespace checks passed. The temporary
+preview server was stopped. No production templates/assets were changed, so Go
+build/vet/service tests were not run. Live account persistence and SSO/S3 behavior
+are outside this static preview; nothing was published or deployed.
+
+Production now implements the reviewed default controls in its embedded UI,
+with account-scoped PostgreSQL persistence. The Notes header link opens the
+saved default; explicit notebook links preserve their destination. Native forms
+and HTMX retain the existing editing, recovery and storage controls. If there
+is no saved default, or it is removed, the first remaining notebook by name is
+used. First-notebook creation now saves its default in the same transaction, so
+later additions and renames retain it. Migration 00008 also saves existing
+accounts' current fallback without replacing explicit preferences. The previews
+above remain browser-tab-only fixtures.
+
+Implementation checks passed `go build ./...`, `go vet ./...`, `go test ./...`
+and `go test -race ./...` with disposable loopback PostgreSQL and in-memory S3.
+The maintained default-notebook browser test exercised real handlers and durable
+preferences across 40 library/settings layouts in both themes at
+320/390/768/1440 pixels, keyboard activation, unchanged URL/history, explicit
+links, read-only/empty defaults, dialogs and eight injected dependency failures
+with retry. The existing navigation and sidebar browser regressions also passed.
+Twelve production screenshots were captured under `/tmp/`; representative mobile
+and desktop screenshots were visually reviewed. Initial concurrent checks hit
+one storage timeout and one navigation timing failure; isolated reruns passed.
+Whitespace and shared account-header equality checks passed. The temporary
+database container was removed. Live SSO/production S3, publication and deployment
+were not exercised.
+
+The first-notebook follow-up passed build, vet, full tests and race tests with
+disposable PostgreSQL. Migration regression coverage verifies existing fallback
+backfill, preserved explicit choices, persistent first-notebook defaults after
+later additions/renames, rollback, concurrent first creations and removal/restart
+of the notebook collection. UI assets were unchanged in this follow-up; browser
+checks were not repeated.
+
 ## Notebook sidebar proposal
 
 Notes now implements the notebook sidebar and inline hashtag navigation in its

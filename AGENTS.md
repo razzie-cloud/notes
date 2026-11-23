@@ -40,6 +40,14 @@
 - Per-object/page transactions and storage policy checks share a connection.
   Hold current settings row locks through S3 operations; read-only connection
   policy overrides notebook policy. Never cache credentials/policy across calls.
+- Default notebooks are per-owner durable `notebook_preferences`, protected by a
+  composite notebook/owner FK. The first notebook's default is saved by an insert
+  trigger in the same transaction; later creations never overwrite a preference.
+  Preference writes must remain available for read-only notebooks and never
+  change notebook revisions or storage policy.
+  Explicit notebook URLs take precedence; bare browser routes and the Notes
+  header link resolve the saved default, then alphabetical fallback. Keep the
+  API's explicit-selection requirement when multiple notebooks exist.
 - Settings revisions prevent stale edits. Notebook physical/crypt settings are
   immutable; connection locations cannot change while notebooks are attached.
   Removing mappings cascades derived rows only; retain crypt recovery records

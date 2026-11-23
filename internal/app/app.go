@@ -100,6 +100,7 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("POST /notebooks", a.saveNotebook)
 	mux.HandleFunc("POST /notebooks/{id}", a.saveNotebook)
 	mux.HandleFunc("POST /notebooks/{id}/delete", a.removeNotebook)
+	mux.HandleFunc("POST /notebooks/{id}/default", a.makeDefaultNotebook)
 	mux.HandleFunc("GET /recovery/{id}", a.recovery)
 
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(web.Static)))
@@ -210,7 +211,7 @@ func (a *App) fail(w http.ResponseWriter, r *http.Request, err error) {
 	if status == 503 {
 		a.logFailure(w, r, err)
 	}
-	if !a.connectionError(w, r, msg, status) && !a.notebookError(w, r, msg, status) {
+	if !a.defaultNotebookError(w, r, msg, status) && !a.connectionError(w, r, msg, status) && !a.notebookError(w, r, msg, status) {
 		http.Error(w, msg, status)
 	}
 }
@@ -536,6 +537,7 @@ type View struct {
 	ConnectionLocked                                       bool
 	EditNotebook                                           *store.Notebook
 	NotebooksPage, NotebookForm, NotebookDialog            bool
+	DefaultSaved                                           bool
 	NotebookCards                                          []NotebookCard
 	NotebookConnection                                     store.Connection
 	Recoveries                                             []store.RecoveryInfo
@@ -557,6 +559,7 @@ func (a *App) render(w http.ResponseWriter, r *http.Request, v View, status int)
 	v.Notebook = a.Notebook
 	v.Notebooks = a.Notebooks
 	v.Writable = a.Writable
+	v.DefaultSaved = r.Context().Value(defaultNotebookSavedKey{}) == true
 	if v.User == "" {
 		v.User = "Your account"
 	}

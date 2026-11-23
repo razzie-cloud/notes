@@ -97,7 +97,15 @@ automatic light/dark themes and mobile layouts. The split editor has title/tag
 fields, live Markdown preview, and attachment downloads, uploads and removal.
 Every notebook has a direct sidebar link; the selected notebook is highlighted
 and read-only notebooks have a lock. Tags appear as wrapping hashtag links for
-the current notebook. On mobile, notebook links use two columns.
+the current notebook. On mobile, notebook links use two columns. Choose **Make default**
+next to a library title or on a notebook card to choose what Notes opens first.
+A star marks the default in the sidebar, and **Default notebook** replaces its
+button. The choice is stored per account in PostgreSQL and survives restarts.
+The Notes header link opens that default; direct notebook links keep their
+explicit destination. Your first notebook becomes the saved default automatically;
+adding or renaming notebooks keeps that choice. After removing the default, Notes
+opens the first remaining notebook alphabetically. Read-only and empty notebooks
+can also be defaults. Changing a default preserves the current library filters.
 Title/tag edits retain imported IDs, timestamps and other YAML front matter.
 Preview omits raw HTML and images; it never saves a draft. Search and attachment
 lists update in the background.

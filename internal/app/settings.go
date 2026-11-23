@@ -1,8 +1,10 @@
 package app
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -37,7 +39,12 @@ func (a *App) notebook(fn func(*App, http.ResponseWriter, *http.Request)) http.H
 				http.Error(w, "Select a notebook with ?notebook=<id>", 400)
 				return
 			}
-			id = books[0].ID
+			for _, book := range books {
+				if book.Default {
+					id = book.ID
+					break
+				}
+			}
 		}
 		bound, e := a.Engine.Bind(r.Context(), owner(r), id)
 		if e != nil {
@@ -48,6 +55,12 @@ func (a *App) notebook(fn func(*App, http.ResponseWriter, *http.Request)) http.H
 		if e != nil {
 			a.fail(w, r, e)
 			return
+		}
+		for _, book := range books {
+			if book.ID == n.ID {
+				n.Default = book.Default
+				break
+			}
 		}
 		c, e := a.Repo.Connection(r.Context(), owner(r), n.ConnectionID)
 		if e != nil {
@@ -61,6 +74,63 @@ func (a *App) notebook(fn func(*App, http.ResponseWriter, *http.Request)) http.H
 		}
 		fn(child, w, r)
 	}
+}
+
+type defaultNotebookSavedKey struct{}
+
+func (a *App) makeDefaultNotebook(w http.ResponseWriter, r *http.Request) {
+	if !form(w, r) {
+		return
+	}
+	id := r.PathValue("id")
+	if err := a.Repo.SetDefaultNotebook(r.Context(), owner(r), id); err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	destination := &url.URL{Path: "/notebooks"}
+	if r.PostForm.Get("return_to") == "library" {
+		destination.Path = "/"
+		query := url.Values{"notebook": {id}}
+		for _, key := range []string{"q", "tag", "offset"} {
+			if value := r.PostForm.Get(key); value != "" {
+				query.Set(key, value)
+			}
+		}
+		destination.RawQuery = query.Encode()
+	}
+	if r.Header.Get("HX-Request") != "true" {
+		http.Redirect(w, r, destination.String(), http.StatusSeeOther)
+		return
+	}
+	// Render current server state without adding a POST URL to browser history.
+	viewRequest := r.Clone(context.WithValue(r.Context(), defaultNotebookSavedKey{}, true))
+	viewRequest.Method, viewRequest.URL = http.MethodGet, destination
+	w.Header().Set("HX-Retarget", "#app-layout")
+	w.Header().Set("HX-Reswap", "outerHTML")
+	w.Header().Set("HX-Reselect", "#app-layout")
+	if destination.Path == "/" {
+		a.notebook((*App).home)(w, viewRequest)
+	} else {
+		a.notebooksPage(w, viewRequest)
+	}
+}
+
+func (a *App) defaultNotebookError(w http.ResponseWriter, r *http.Request, message string, status int) bool {
+	if r.Header.Get("HX-Request") != "true" || r.Header.Get("HX-Target") != "default-feedback" {
+		return false
+	}
+	if r.Context().Value(defaultNotebookSavedKey{}) == true {
+		message = "Default notebook saved, but this view could not be refreshed. Reload the page to continue."
+	}
+	w.Header().Set("HX-Retarget", "#default-feedback")
+	w.Header().Del("HX-Reselect")
+	w.Header().Set("HX-Reswap", "innerHTML")
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
+	if err := a.templates.ExecuteTemplate(w, "notebook-error", View{Message: message}); err != nil {
+		slog.Warn("Template failed", "event", "notes.render_failed")
+	}
+	return true
 }
 func (a *App) storagePage(w http.ResponseWriter, r *http.Request) {
 	// Preserve existing bookmarked notebook edit links with the new presentation.

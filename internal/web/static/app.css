@@ -356,3 +356,24 @@ input,textarea,select { min-width:0; }
   .sidebar .notebook-management nav a { font-size:.75rem; gap:.4rem; }
   .sidebar .notebook-management .icon { width:17px; height:17px; }
 }
+
+/* Default is an account preference, independent of the open notebook. */
+.default-title { display:flex; align-items:center; flex-wrap:wrap; gap:.7rem 1.1rem; margin:.4rem 0 .65rem; }
+.default-title h1 { margin:0; }
+.default-form { display:flex; align-items:center; margin:0; }
+.default-action { min-height:36px; padding:.4rem .7rem; font-size:.78rem; margin:0; }
+.default-badge { gap:.4rem; padding:.4rem .6rem; }
+.default-action .icon,.default-badge .icon { width:16px; height:16px; }
+.default-badge .icon,.sidebar-default .icon { fill:currentColor; }
+.sidebar-default { display:flex; flex-shrink:0; color:#997121; }
+.sidebar-default .icon { width:14px; height:14px; }
+.notebook-card[data-is-default] { border-color:#c5a65d; }
+.notebook-actions .default-badge { min-height:40px; }
+@media(prefers-color-scheme:dark) {
+  .sidebar-default { color:#e9c57e; }
+  .notebook-card[data-is-default] { border-color:#a58a52; }
+}
+@media(max-width:760px) {
+  .default-title { gap:.65rem; }
+  .default-title .default-action { min-height:40px; }
+}

@@ -35,6 +35,7 @@ type Notebook struct {
 	Revision                                               int64
 	ConnectionRevision                                     int64
 	ConnectionReadOnly                                     bool `json:"-"`
+	Default                                                bool `json:"-"`
 }
 
 func (n Notebook) Writable(c Connection) bool { return !n.ReadOnly && !c.ReadOnly }
@@ -109,7 +110,7 @@ func (r *Repository) Connection(ctx context.Context, owner, id string) (Connecti
 	return scanConnection(r.Pool.QueryRow(ctx, `SELECT `+connCols+` FROM storage_connections WHERE (owner=$1 OR shared) AND id=$2`, owner, id))
 }
 func (r *Repository) Notebooks(ctx context.Context, owner string) ([]Notebook, error) {
-	rows, e := r.Pool.Query(ctx, `SELECT `+bookCols+` FROM notebooks WHERE owner=$1 ORDER BY name`, owner)
+	rows, e := r.Pool.Query(ctx, `SELECT `+bookCols+` FROM notebooks WHERE owner=$1 ORDER BY name,id`, owner)
 	if e != nil {
 		return nil, e
 	}
@@ -122,7 +123,44 @@ func (r *Repository) Notebooks(ctx context.Context, owner string) ([]Notebook, e
 		}
 		out = append(out, n)
 	}
-	return out, rows.Err()
+	if e = rows.Err(); e != nil {
+		return nil, e
+	}
+	rows.Close()
+	if len(out) == 0 {
+		return out, nil
+	}
+	var selected string
+	e = r.Pool.QueryRow(ctx, `SELECT notebook_id FROM notebook_preferences WHERE owner=$1`, owner).Scan(&selected)
+	if e != nil && !errors.Is(e, pgx.ErrNoRows) {
+		return nil, e
+	}
+	// Retain the existing alphabetical fallback before a choice or after removal.
+	index := 0
+	for i := range out {
+		if out[i].ID == selected {
+			index = i
+			break
+		}
+	}
+	out[index].Default = true
+	return out, nil
+}
+
+func (r *Repository) SetDefaultNotebook(ctx context.Context, owner, id string) error {
+	if !validID(owner) || !validID(id) {
+		return ErrNotFound
+	}
+	result, err := r.Pool.Exec(ctx, `INSERT INTO notebook_preferences(owner,notebook_id)
+	 SELECT owner,id FROM notebooks WHERE owner=$1 AND id=$2
+	 ON CONFLICT(owner) DO UPDATE SET notebook_id=EXCLUDED.notebook_id`, owner, id)
+	if err != nil {
+		return translate(err)
+	}
+	if result.RowsAffected() != 1 {
+		return ErrNotFound
+	}
+	return nil
 }
 func (r *Repository) Notebook(ctx context.Context, owner, id string) (Notebook, error) {
 	if !validID(id) {
