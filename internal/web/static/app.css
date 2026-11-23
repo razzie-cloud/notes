@@ -110,9 +110,12 @@ input[role="switch"]:checked { --pico-color:var(--pico-primary-inverse); }
 .library-tools form,.editor-card form { margin-bottom: 0; }
 .library-layout { display: grid; grid-template-columns: minmax(0,1fr) 265px; gap: 1.5rem; align-items: start; }
 .library-layout>*,.note-layout>*,.editor-grid>* { min-width: 0; }
-.note-list { padding: 0; overflow: hidden; }
-.note-row { padding: 1.4rem 1.6rem; border-bottom: 1px solid var(--notes-rule); }
-.note-row:last-child { border-bottom: 0; }
+.note-list { padding: 0; border: 0; overflow: hidden; }
+.note-row { padding: 1.4rem 1.6rem; border: 1px solid var(--notes-rule); }
+.note-row + .note-row { margin-top: -1px; }
+.note-row:first-child { border-top-left-radius: var(--pico-border-radius); border-top-right-radius: var(--pico-border-radius); }
+.note-row:last-child { border-bottom-left-radius: var(--pico-border-radius); border-bottom-right-radius: var(--pico-border-radius); }
+.note-row:hover,.note-row:focus-within { z-index: 1; }
 .note-row h2 { margin: .2rem 0 .55rem; font-size: 1.13rem; }
 .note-row h2 a { color: var(--pico-h2-color); text-decoration: none; }
 .note-row h2 a:hover { text-decoration: underline; }
@@ -176,6 +179,11 @@ a.tag:hover { border-color: var(--pico-primary); }
 .tag-card h2 { margin: 0; }
 .tag-card p { font-size: .82rem; margin: 1rem 0; color: var(--pico-muted-color); }
 .tag-card>a { font-size: .82rem; }
+.linked-tile { position: relative; isolation: isolate; --tile-hover-border: #9ebbb5; --tile-hover-shadow: #183f3810; transition: border-color .15s, box-shadow .15s; }
+.linked-tile:hover,.linked-tile:focus-within { border-color: var(--tile-hover-border); box-shadow: 0 4px 16px var(--tile-hover-shadow); }
+.tile-link::after { content: ""; position: absolute; inset: 0; z-index: 1; border-radius: var(--pico-border-radius); }
+.note-row .tag,.notebook-actions>:not(.tile-link),.notebook-recovery,.notebook-removal { position: relative; z-index: 2; }
+@media (prefers-reduced-motion: reduce) { .linked-tile { transition: none; } }
 .storage-form small { display: block; margin-bottom: 1rem; }
 .storage-form .notice small { margin: 0; }
 .storage-form fieldset { min-width: 0; }
@@ -263,6 +271,7 @@ code { overflow-wrap: anywhere; }
 :root:not([data-theme="light"]) .badge { color: #b7c6dc; background: #2a374b; }
 :root:not([data-theme="light"]) .badge.green { color: #a0dcc2; background: #203d35; }
 :root:not([data-theme="light"]) .badge.amber { color: #e9c57e; background: #3b3224; }
+:root:not([data-theme="light"]) .linked-tile { --tile-hover-border: #a58a52; --tile-hover-shadow: #00000020; }
 
 :root:not([data-theme="light"]) .notice { background:#203d30; color:#b4e2c4; border-color:#426b51; }
 :root:not([data-theme="light"]) .notice.warning { border-color:#8b7146; color:#f0d196; background:#3b3224; }
@@ -367,11 +376,9 @@ input,textarea,select { min-width:0; }
 .default-badge .icon,.sidebar-default .icon { fill:currentColor; }
 .sidebar-default { display:flex; flex-shrink:0; color:#997121; }
 .sidebar-default .icon { width:14px; height:14px; }
-.notebook-card[data-is-default] { border-color:#c5a65d; }
 .notebook-actions .default-badge { min-height:40px; }
 @media(prefers-color-scheme:dark) {
   .sidebar-default { color:#e9c57e; }
-  .notebook-card[data-is-default] { border-color:#a58a52; }
 }
 @media(max-width:760px) {
   .default-title { gap:.65rem; }

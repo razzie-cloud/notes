@@ -13,6 +13,13 @@ the document title follows the returned page. Direct URLs still render complete
 pages. Downloads, attachments, external links and new-tab actions remain native;
 relative Markdown links to other notes use the reader panel.
 
+Note, notebook and tag tiles highlight their borders on hover or keyboard focus.
+Their primary native link extends across the tile, retaining HTMX navigation and
+normal browser link actions. Inline tags and notebook management controls remain
+separate click targets above that link.
+Note rows own the list outline, including the first row's top corners and the
+last row's bottom corners. A single note receives all four rounded corners.
+
 History snapshots stay disabled. Back/Forward fetch fresh HTML for the same
 layout region. An unsaved editor guards panel changes and history traversal as
 well as native page exits. Canceling retains its draft and URL; obsolete requests
@@ -65,8 +72,9 @@ NOTES_BROWSER_TEST=1 CHROMIUM_EXECUTABLE_PATH=/path/to/chromium \
 
 It renders production templates/assets with local request fixtures, covering
 draft guards, fresh history, overlapping navigation, native saves, preview
-initialization and auth-error recovery. The sidebar check covers four notebook
-states across both themes and four widths, inline tag filters, read-only/empty
+initialization and auth-error recovery, plus tile hover/focus, background clicks,
+secondary controls and history in both themes at four widths. The sidebar check
+covers four notebook states across both themes and four widths, inline tag filters, read-only/empty
 states, long names and alignment. The default-notebook check additionally needs
 a disposable loopback `TEST_DATABASE_URL`; it exercises real handlers, migrations,
 preference writes and in-memory S3 content in both themes at four widths. These

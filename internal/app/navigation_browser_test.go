@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"net/url"
 	"os"
 	"strings"
@@ -34,7 +35,7 @@ func TestNotesNavigationBrowser(t *testing.T) {
 	type heldRequest struct{ started, release chan struct{} }
 	var holdHistory atomic.Pointer[heldRequest]
 	c := store.Connection{ID: "connection-id", Name: "Fixture S3"}
-	books := []store.Notebook{{ID: "book-one", Name: "First notebook"}, {ID: "book-two", Name: "Second notebook"}}
+	books := []store.Notebook{{ID: "book-one", Name: "First notebook", SecretID: "recovery-id", Default: true}, {ID: "book-two", Name: "Second notebook"}}
 	b := browser.Start(func(r browser.Request) browser.Response {
 		if strings.HasPrefix(r.URL, "chrome-extension://") {
 			return browser.Response{Status: 204}
@@ -71,6 +72,10 @@ func TestNotesNavigationBrowser(t *testing.T) {
 			book = books[1]
 		}
 		v := View{LandingOrigin: "https://cloud.example.test", AccountURL: "https://auth.example.test/", User: "Fixture", Notebook: book, Notebooks: books, Writable: true, Title: "Fixture note", Key: "note.md", ETag: `"current"`, Body: "Initial body", Query: u.Query().Get("q"), Tag: u.Query().Get("tag"), HasNext: true, Total: 2, Tags: []TagCount{{Name: "ideas", Count: 1}}, Notes: []Note{{Key: "note.md", Title: "Fixture note", Tags: []string{"ideas"}}}, Connections: []store.Connection{c}, EditConnection: &c, NotebookCards: []NotebookCard{{Notebook: book}}, EditNotebook: &book, Rendered: renderMarkdown("[Other note](other.md) [Attachment](file.pdf)", book.ID, "note.md")}
+		if book.ID == books[1].ID {
+			v.Notes = append(v.Notes, Note{Key: "middle.md", Title: "Middle note"}, Note{Key: "last.md", Title: "Last note"})
+			v.Total = len(v.Notes)
+		}
 		switch u.Path {
 		case "/tags":
 			v.TagsPage = true
@@ -189,6 +194,85 @@ assert(el('#navigation-status a').textContent==='Reload page','no auth recovery 
 		for _, width := range []int{320, 390, 768, 1440} {
 			b.Viewport(width, 1000)
 			b.Call("Emulation.setEmulatedMedia", map[string]any{"features": []map[string]string{{"name": "prefers-color-scheme", "value": theme}}})
+			b.Navigate("https://notes.example.test/?notebook=book-one")
+			b.Run(`window.shell=document.querySelector('header');`)
+			for _, tile := range []string{".note-row", ".tag-card", ".notebook-card"} {
+				if tile == ".tag-card" {
+					b.Run(`el('[aria-label="Current notebook"] a[href^="/tags"]').click();await wait(()=>location.pathname==='/tags');`)
+				}
+				if tile == ".notebook-card" {
+					b.Run(`el('[aria-label=Primary] a[href="/notebooks"]').click();await wait(()=>location.pathname==='/notebooks');`)
+				}
+				b.Call("Input.dispatchMouseEvent", map[string]any{"type": "mouseMoved", "x": 0, "y": 0})
+				b.Run(`
+window.tile=el(` + browser.Quote(tile) + `);
+tile.scrollIntoView({block:'center'});await frame();
+if(tile.matches('.note-row')){
+  const style=getComputedStyle(tile),box=tile.getBoundingClientRect(),list=tile.parentElement.getBoundingClientRect();
+  assert(['borderTopLeftRadius','borderTopRightRadius','borderBottomLeftRadius','borderBottomRightRadius'].every(corner=>parseFloat(style[corner])>0),'single note has square corners');
+  assert(box.x===list.x&&box.y===list.y&&box.right===list.right&&box.bottom===list.bottom,'single note border does not own outer outline');
+}
+if(tile.matches('.notebook-card'))await wait(()=>getComputedStyle(tile).borderTopColor===(matchMedia('(prefers-color-scheme: dark)').matches?'rgb(43, 56, 76)':'rgb(227, 232, 238)'));
+const box=tile.getBoundingClientRect();
+window.tilePoint={x:box.right-8,y:box.top+8};
+assert(document.elementFromPoint(tilePoint.x,tilePoint.y).closest('a')===tile.querySelector('.tile-link'),'tile background does not hit primary link');
+for(const control of tile.querySelectorAll('.tag,.notebook-actions a,.default-action,.notebook-recovery a,summary')){
+  control.scrollIntoView({block:'center'});await frame();
+  const rect=control.getBoundingClientRect();
+  assert(document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2).closest('a,button,summary')===control,'tile link covers '+control.textContent);
+}
+if(tile.matches('.notebook-card')){
+  const before=location.href;tile.querySelector('summary').click();
+  assert(tile.querySelector('details').open&&location.href===before,'removal disclosure navigated');
+  const checkbox=tile.querySelector('[name=confirm]');checkbox.click();assert(checkbox.checked,'removal checkbox blocked');
+  tile.querySelector('summary').click();
+}
+tile.scrollIntoView({block:'center'});await frame();
+const rect=tile.getBoundingClientRect();window.tilePoint={x:rect.right-8,y:rect.top+8};
+tile.querySelector('.tile-link').focus();
+assert(document.activeElement===tile.querySelector('.tile-link'),'primary link cannot focus');
+`)
+				b.Run(`await wait(()=>getComputedStyle(tile).borderTopColor===(matchMedia('(prefers-color-scheme: dark)').matches?'rgb(165, 138, 82)':'rgb(158, 187, 181)'));tile.querySelector('.tile-link').blur();if(tile.matches('.notebook-card'))await wait(()=>getComputedStyle(tile).borderTopColor===(matchMedia('(prefers-color-scheme: dark)').matches?'rgb(43, 56, 76)':'rgb(227, 232, 238)'));`)
+				var point struct{ X, Y float64 }
+				check(json.Unmarshal(b.Eval(`tilePoint`), &point))
+				b.Call("Input.dispatchMouseEvent", map[string]any{"type": "mouseMoved", "x": point.X, "y": point.Y})
+				b.Run(`await wait(()=>getComputedStyle(tile).borderTopColor===(matchMedia('(prefers-color-scheme: dark)').matches?'rgb(165, 138, 82)':'rgb(158, 187, 181)'));assert(document.documentElement.scrollWidth<=innerWidth+1,'horizontal overflow');`)
+				if width == 390 || width == 1440 {
+					defaultScreenshot(t, b, theme, "tile"+tile, width)
+				}
+				for _, kind := range []string{"mousePressed", "mouseReleased"} {
+					b.Call("Input.dispatchMouseEvent", map[string]any{"type": kind, "x": point.X, "y": point.Y, "button": "left", "clickCount": 1})
+				}
+				switch tile {
+				case ".note-row":
+					b.Run(`await wait(()=>location.pathname==='/note'&&document.querySelector('.document'));await frame();assert(shell===document.querySelector('header'),'tile reloaded shell');el('.service-name').click();await wait(()=>location.pathname==='/'&&el('.note-row'));await frame();el('.note-row .tag').click();await wait(()=>location.search.includes('tag=ideas'));`)
+				case ".tag-card":
+					b.Run(`await wait(()=>location.pathname==='/'&&location.search.includes('tag=ideas'));`)
+				case ".notebook-card":
+					b.Run(`await wait(()=>location.pathname==='/'&&el('.note-row'));assert(shell===document.querySelector('header'),'notebook tile reloaded shell');history.back();await wait(()=>location.pathname==='/notebooks');history.forward();await wait(()=>location.pathname==='/'&&el('.note-row'));`)
+				}
+			}
+			b.Navigate("https://notes.example.test/?notebook=book-two")
+			b.Run(`window.shell=document.querySelector('header');assert(document.querySelectorAll('.note-row').length===3,'multi-note fixture');`)
+			for i, position := range []string{"first", "middle", "last"} {
+				b.Run(`
+window.row=document.querySelectorAll('.note-row')[` + fmt.Sprint(i) + `];row.scrollIntoView({block:'center'});await frame();
+const style=getComputedStyle(row),box=row.getBoundingClientRect(),list=row.parentElement.getBoundingClientRect();
+assert((parseFloat(style.borderTopLeftRadius)>0)===row.matches(':first-child')&&(parseFloat(style.borderTopRightRadius)>0)===row.matches(':first-child'),'top corners');
+assert((parseFloat(style.borderBottomLeftRadius)>0)===row.matches(':last-child')&&(parseFloat(style.borderBottomRightRadius)>0)===row.matches(':last-child'),'bottom corners');
+assert(box.x===list.x&&box.right===list.right,'row side borders inset');
+if(row.matches(':first-child'))assert(box.y===list.y,'top border inset');
+if(row.matches(':last-child'))assert(box.bottom===list.bottom,'bottom border inset');
+window.rowPoint={x:box.x+box.width/2,y:box.y+box.height/2};
+`)
+				var point struct{ X, Y float64 }
+				check(json.Unmarshal(b.Eval(`rowPoint`), &point))
+				b.Call("Input.dispatchMouseEvent", map[string]any{"type": "mouseMoved", "x": point.X, "y": point.Y})
+				b.Run(`await wait(()=>['borderTopColor','borderRightColor','borderBottomColor','borderLeftColor'].every(side=>getComputedStyle(row)[side]===(matchMedia('(prefers-color-scheme: dark)').matches?'rgb(165, 138, 82)':'rgb(158, 187, 181)')));assert(getComputedStyle(row).zIndex==='1','neighbor covers hovered border');assert(document.documentElement.scrollWidth<=innerWidth+1,'multi-note overflow');`)
+				if width == 390 || width == 1440 {
+					defaultScreenshot(t, b, theme, "corners-"+position, width)
+				}
+			}
 			b.Run(`
 await frame();
 assert(document.documentElement.scrollWidth<=innerWidth+1,'horizontal overflow');
