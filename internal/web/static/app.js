@@ -233,6 +233,7 @@
       }
       if (state !== active) return;
       for (const item of active.files) attachFile(active, item);
+      for (const image of byID("markdown-preview").querySelectorAll("img")) image.src = image.src;
       active.files = [];
       active.dirty = false;
       feedback("Saved. Your note and attachments are up to date.", false);

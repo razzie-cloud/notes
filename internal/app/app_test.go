@@ -3,6 +3,8 @@ package app_test
 import (
 	"bytes"
 	"context"
+	"image"
+	"image/png"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -128,6 +130,38 @@ func TestAPIAndSearchIsolation(t *testing.T) {
 	w = request("GET", "/v1/attachments/a.md/test.html", "", testutil.Owner, "")
 	if w.Code != 200 || w.Header().Get("Content-Type") != "application/octet-stream" || !strings.Contains(w.Header().Get("Content-Disposition"), "attachment") {
 		t.Fatal(w.Code, w.Header())
+	}
+	var picture bytes.Buffer
+	if err := png.Encode(&picture, image.NewRGBA(image.Rect(0, 0, 1, 1))); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, content string
+		status        int
+	}{
+		{"photo.png", picture.String(), 200},
+		{"fake.png", "<script>evil</script>", 415},
+		{"vector.svg", `<svg xmlns="http://www.w3.org/2000/svg"><script>evil</script></svg>`, 415},
+		{"text.txt", "plain text", 415},
+	} {
+		route := "/v1/attachments/a.md/" + tc.name
+		if w = request("PUT", route, tc.content, testutil.Owner, "*"); w.Code != 201 {
+			t.Fatal(w.Code, w.Body.String())
+		}
+		w = request("GET", route+"?inline=1", "", testutil.Owner, "")
+		if w.Code != tc.status || w.Header().Get("X-Content-Type-Options") != "nosniff" {
+			t.Fatal(tc.name, w.Code, w.Header(), w.Body.String())
+		}
+		if tc.status == 200 && (w.Header().Get("Content-Type") != "image/png" || w.Header().Get("Content-Disposition") != "inline" || w.Body.String() != tc.content) {
+			t.Fatal(w.Header(), w.Body.String())
+		}
+		if w = request("GET", route+"?inline=1", "", testutil.Other, ""); w.Code != 404 {
+			t.Fatal("foreign inline attachment", tc.name, w.Code)
+		}
+	}
+	w = request("GET", "/v1/attachments/a.md/photo.png", "", testutil.Owner, "")
+	if w.Code != 200 || w.Header().Get("Content-Type") != "application/octet-stream" || !strings.Contains(w.Header().Get("Content-Disposition"), "attachment") {
+		t.Fatal("image download changed", w.Code, w.Header())
 	}
 	w = request("GET", "/v1/attachments?note=a.md", "", testutil.Other, "")
 	if strings.TrimSpace(w.Body.String()) != "[]" {

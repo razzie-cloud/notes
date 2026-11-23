@@ -252,6 +252,15 @@ func (a *App) read(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-S3-Version-ID", m.Version)
 	if kind == "notes" {
 		w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
+	} else if r.URL.Query().Get("inline") == "1" {
+		// Sniff bytes rather than trusting an attachment's name or stored MIME type.
+		contentType := http.DetectContentType(b)
+		if !strings.HasPrefix(contentType, "image/") {
+			http.Error(w, "Attachment is not a supported image", http.StatusUnsupportedMediaType)
+			return
+		}
+		w.Header().Set("Content-Type", contentType)
+		w.Header().Set("Content-Disposition", "inline")
 	} else {
 		w.Header().Set("Content-Type", "application/octet-stream")
 		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": path.Base(key)}))

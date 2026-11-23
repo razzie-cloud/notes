@@ -131,7 +131,15 @@ func TestAttachmentsBrowser(t *testing.T) {
 					attachmentScreenshot(t, b, theme, "saved", width)
 				}
 				b.Run(`fill('[name=content]','## Keep my edited draft');select([new File(['pending'],'pending.txt')]);window.beforeRemoval=el('[name=content]').value;el('#saved-list button').click();await wait(()=>el('#saved-count').textContent==='2');assert(el('[name=content]').value===beforeRemoval&&el('#pending-count').textContent==='1','remove attached retains draft and queue');assert(document.activeElement===el('#saved-list button'),'remove focus');el('#pending-list button').click();const token=el('[name=etag]').value;el('#save-note').click();await wait(()=>el('#save-feedback').textContent.includes('Saved.')&&!el('#save-note').disabled);assert(el('[name=etag]').value!==token,'subsequent conditional note save');assert(cspErrors.length===0,'CSP errors');assert(document.documentElement.scrollWidth<=innerWidth,'final overflow');`)
-				t.Logf("PASS %s %dpx: new/existing note, real uploads/downloads, progress, attached removal and retained draft", theme, width)
+				b.Run(`const canvas=document.createElement('canvas');canvas.width=1200;canvas.height=300;const drawing=canvas.getContext('2d');drawing.fillStyle='#e6bc65';drawing.fillRect(0,0,1200,300);const picture=await new Promise(resolve=>canvas.toBlob(resolve));select([new File([picture],'picture #1.png',{type:'image/png'})]);fill('[name=content]','![Attached picture](picture%20%231.png "Picture title")');await wait(()=>el('#preview-status').textContent==='Live preview'&&document.querySelector('#markdown-preview img')?.complete);assert(el('#markdown-preview img').naturalWidth===0,'picture not uploaded yet');el('#save-note').click();await wait(()=>el('#save-feedback').textContent.includes('Saved.')&&el('#markdown-preview img').naturalWidth===1200);assert(el('#markdown-preview img').alt==='Attached picture'&&el('#markdown-preview img').title==='Picture title','image description and title');assert(el('#markdown-preview img').width<=el('#markdown-preview').clientWidth&&document.documentElement.scrollWidth<=innerWidth,'preview image fits');assert(cspErrors.length===0,'image CSP');`)
+				var noteKey string
+				_ = json.Unmarshal(b.Eval(`key`), &noteKey)
+				b.Navigate(server.URL + "/note?notebook=" + book.ID + "&key=" + url.QueryEscape(noteKey))
+				b.Run(`await wait(()=>document.querySelector('.document img')?.naturalWidth===1200);assert(el('.document img').width<=el('.document').clientWidth&&document.documentElement.scrollWidth<=innerWidth,'reader image fits');el('.page-heading a[href^="/edit"]').click();await wait(()=>document.querySelector('#markdown-preview img')?.naturalWidth===1200);assert(cspErrors.length===0,'image after editor swap');`)
+				if width == 390 || width == 1440 {
+					attachmentScreenshot(t, b, theme, "images", width)
+				}
+				t.Logf("PASS %s %dpx: new/existing note, uploads/downloads, progress, removal, retained draft and Markdown images before/after upload and HTMX swaps", theme, width)
 			}
 			b.Navigate(server.URL + "/edit?notebook=" + book.ID)
 			b.Run(`window.select=files=>{const transfer=new DataTransfer();for(const file of files)transfer.items.add(file);el('#attachment-files').files=transfer.files;el('#attachment-files').dispatchEvent(new Event('change',{bubbles:true}))};el('[name=content]').value='Draft retained after failure';el('[name=title]').value='Retry field notes';select([new File(['first'],'first.txt'),new File(['retry'],'retry.txt')]);select([new File([new Uint8Array(1048577)],'too-large.bin'),new File(['bad'],'../bad.txt')]);assert(el('#pending-count').textContent==='2'&&!el('#file-warning').hidden,'size and filename validation');window.key=el('[name=key]').value;`)
@@ -181,7 +189,11 @@ func TestAttachmentsBrowser(t *testing.T) {
 
 func attachmentScreenshot(t *testing.T, b *browser.Browser, theme, state string, width int) {
 	t.Helper()
-	b.Run(`el('#editor-attachments').scrollIntoView({block:'center'});if(!el('#upload-progress').hidden)el('.save-area').scrollIntoView({block:'end'});await frame();`)
+	if state == "images" {
+		b.Run(`await wait(()=>!document.querySelector('.htmx-settling'));el('#markdown-preview img').scrollIntoView({block:'center',behavior:'instant'});await frame();assert(el('#markdown-preview img').getBoundingClientRect().top>=0&&el('#markdown-preview img').getBoundingClientRect().bottom<=innerHeight,'image visible in screenshot');`)
+	} else {
+		b.Run(`el('#editor-attachments').scrollIntoView({block:'center'});if(!el('#upload-progress').hidden)el('.save-area').scrollIntoView({block:'end'});await frame();`)
+	}
 	var shot struct {
 		Data string `json:"data"`
 	}

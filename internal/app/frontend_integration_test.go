@@ -41,7 +41,7 @@ func TestFrontendNotesAndDrafts(t *testing.T) {
 		handler.ServeHTTP(w, r)
 		return w
 	}
-	original := "---\nid: preserved\ntitle: Field notes\ntags: [homelab]\ncustom: keep-me\n---\n# Heading\n\n**Important** storage notes."
+	original := "---\nid: preserved\ntitle: Field notes\ntags: [homelab]\ncustom: keep-me\n---\n# Heading\n\n**Important** storage notes.\n\n![Map](map.png)"
 	key := testutil.Owner + "/notes/field.md"
 	meta, err := engine.Storage.Put(ctx, key, []byte(original), "*", "text/markdown")
 	if err != nil {
@@ -62,11 +62,16 @@ func TestFrontendNotesAndDrafts(t *testing.T) {
 		}
 	}
 	read := request("GET", "/note"+suffix+"&key=field.md", testutil.Owner, nil)
-	if !strings.Contains(read.Body.String(), "<strong>Important</strong>") || strings.Contains(read.Body.String(), "custom: keep-me") {
+	image := `<img src="/v1/attachments/field.md/map.png?inline=1&amp;notebook=` + book.ID + `" alt="Map"`
+	if !strings.Contains(read.Body.String(), "<strong>Important</strong>") || !strings.Contains(read.Body.String(), image) || strings.Contains(read.Body.String(), "custom: keep-me") {
 		t.Fatal(read.Body.String())
 	}
 	preview := request("POST", "/preview"+suffix, testutil.Owner, url.Values{"content": {"# Preview\n\n<script>bad()</script>\n\n![x](https://tracker.invalid)"}})
 	if preview.Code != 200 || !strings.Contains(preview.Body.String(), "<h2>Preview</h2>") || strings.Contains(preview.Body.String(), "<script>") || strings.Contains(preview.Body.String(), "<img") {
+		t.Fatal(preview.Code, preview.Body.String())
+	}
+	preview = request("POST", "/preview"+suffix, testutil.Owner, url.Values{"key": {"field.md"}, "content": {"![Map](map.png)"}})
+	if preview.Code != 200 || !strings.Contains(preview.Body.String(), image) {
 		t.Fatal(preview.Code, preview.Body.String())
 	}
 	stored, _, err := engine.Storage.Get(ctx, key, "", cfg.MaxNoteBytes)

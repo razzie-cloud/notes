@@ -215,7 +215,7 @@ func composeMarkdown(front, body, title, tags string) (string, error) {
 }
 
 // Goldmark escapes text and omits raw HTML by default. Only this renderer may
-// produce trusted HTML; Markdown images never emit image elements or requests.
+// produce trusted HTML; Markdown images may only load note-owned attachments.
 func renderMarkdown(body, notebook, key string) template.HTML {
 	md := goldmark.New(goldmark.WithExtensions(extension.Table, extension.Strikethrough, extension.TaskList), goldmark.WithRendererOptions(renderer.WithNodeRenderers(util.Prioritized(markdownLinks{notebook, key}, 100))))
 	var out bytes.Buffer
@@ -276,7 +276,15 @@ func (m markdownLinks) RegisterFuncs(reg renderer.NodeRendererFuncRegisterer) {
 	})
 	reg.Register(ast.KindImage, func(w util.BufWriter, source []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
 		if entering {
-			_, err := w.WriteString(html.EscapeString(string(node.Text(source))))
+			image := node.(*ast.Image)
+			alt := html.EscapeString(string(node.Text(source)))
+			u, err := url.Parse(string(image.Destination))
+			if err != nil || u.Scheme != "" || u.Host != "" || !storage.Path(u.Path) || strings.Contains(u.Path, "/") || !storage.Path(m.key) {
+				_, err := w.WriteString(alt)
+				return ast.WalkSkipChildren, err
+			}
+			src := (&url.URL{Path: "/v1/attachments/" + m.key + "/" + u.Path, RawQuery: url.Values{"notebook": {m.notebook}, "inline": {"1"}}.Encode()}).String()
+			_, err = w.WriteString(`<img src="` + html.EscapeString(src) + `" alt="` + alt + `" title="` + html.EscapeString(string(image.Title)) + `">`)
 			return ast.WalkSkipChildren, err
 		}
 		return ast.WalkContinue, nil

@@ -25,6 +25,37 @@ func TestMarkdownPreviewSafety(t *testing.T) {
 	}
 }
 
+func TestMarkdownAttachmentImages(t *testing.T) {
+	for _, tc := range []struct {
+		name, markdown, want string
+	}{
+		{"filename", `![A picture](photo.png)`, `<img src="/v1/attachments/folder/current.md/photo.png?inline=1&amp;notebook=book-id" alt="A picture" title="">`},
+		{"spaces and title", `![A & B](<holiday photo.png> "Summer & sun")`, `<img src="/v1/attachments/folder/current.md/holiday%20photo.png?inline=1&amp;notebook=book-id" alt="A &amp; B" title="Summer &amp; sun">`},
+		{"escaped attributes", `![&quot; onerror=&quot;bad](photo.png "&quot; onload=&quot;bad")`, `alt="&amp;quot; onerror=&amp;quot;bad" title="&amp;quot; onload=&amp;quot;bad"`},
+		{"reference", "![A picture][photo]\n\n[photo]: photo.png", `<img src="/v1/attachments/folder/current.md/photo.png?inline=1&amp;notebook=book-id"`},
+		{"remote", `![Blocked](https://tracker.invalid/pixel)`, "<p>Blocked</p>\n"},
+		{"protocol relative", `![Blocked](//tracker.invalid/pixel)`, "<p>Blocked</p>\n"},
+		{"absolute path", `![Blocked](/storage)`, "<p>Blocked</p>\n"},
+		{"traversal", `![Blocked](../other.md/private.png)`, "<p>Blocked</p>\n"},
+		{"encoded traversal", `![Blocked](%2e%2e/other.md/private.png)`, "<p>Blocked</p>\n"},
+		{"other note", `![Blocked](other.md/private.png)`, "<p>Blocked</p>\n"},
+		{"backslash", `![Blocked](other%5cprivate.png)`, "<p>Blocked</p>\n"},
+		{"data", `![Blocked](data:image/png;base64,AAAA)`, "<p>Blocked</p>\n"},
+		{"javascript", `![Blocked](javascript:alert%281%29)`, "<p>Blocked</p>\n"},
+		{"malformed URL", `![Blocked](photo%xx.png)`, "<p>Blocked</p>\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rendered := string(renderMarkdown(tc.markdown, "book-id", "folder/current.md"))
+			if !strings.Contains(rendered, tc.want) {
+				t.Fatalf("want %q in %s", tc.want, rendered)
+			}
+		})
+	}
+	if rendered := string(renderMarkdown(`![Pending](photo.png)`, "book-id", "")); strings.Contains(rendered, "<img") {
+		t.Fatal("new note without a path emitted an image", rendered)
+	}
+}
+
 func TestEditorMetadataRoundTrip(t *testing.T) {
 	original := "---\nid: portable-id\ntitle: Before\ntags: [old]\ncreated: 2026-01-02T03:04:05Z\ncustom:\n  nested: [keep, me]\n---\n# Body\n"
 	v := View{Key: "import.md", Content: original}

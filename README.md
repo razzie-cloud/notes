@@ -113,8 +113,10 @@ adding or renaming notebooks keeps that choice. After removing the default, Note
 opens the first remaining notebook alphabetically. Read-only and empty notebooks
 can also be defaults. Changing a default preserves the current library filters.
 Title/tag edits retain imported IDs, timestamps and other YAML front matter.
-Preview omits raw HTML and images; it never saves a draft. Search and attachment
-lists update in the background.
+Embed an attached picture with `![Description](photo.png)` in the reader and live
+preview. Use the attachment filename, with `%20` for spaces. Images appear after
+uploading; remote images and raw HTML remain blocked. Preview never saves a draft.
+Search and attachment lists update in the background.
 
 ## Run locally
 

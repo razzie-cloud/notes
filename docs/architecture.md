@@ -306,11 +306,15 @@ trimmed, deduplicated and case-sensitive. No binary text extraction/backlinks ex
 
 Attachments belong to a note path, have independent validators, and remain stored
 when a note is deleted/renamed. Their owner can retrieve/delete them by API even if
-the note is absent. All binary formats, including HTML/SVG, are forced downloads
-with application/octet-stream and nosniff. The explicit-save UI follows the
+the note is absent. Attachments default to downloads with application/octet-stream
+and nosniff. The same owner/notebook-scoped route accepts `inline=1` only for
+byte-sniffed raster images; HTML/SVG and other content are rejected with 415.
+The explicit-save UI follows the
 reviewed mockups: sidebar, library rows, tag collections, reader, split Markdown
 editor and contextual connection and notebook forms. Goldmark renders reading and live preview
-with escaped text, raw HTML omitted, and images reduced to alt text. Links allow
+with escaped text and raw HTML omitted. Relative Markdown images such as
+`![Description](photo.png)` load note-owned attachments through that inline route;
+remote images, absolute app paths and traversal are reduced to alt text. Links allow
 HTTP(S)/mailto, relative Markdown notes and note-owned attachment downloads;
 other schemes and absolute app paths are omitted. Content headings start at h2
 to retain one page-level h1. Preview performs no S3 write. Title and tag controls

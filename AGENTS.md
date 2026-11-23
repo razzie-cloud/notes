@@ -56,7 +56,8 @@
   current HEAD is authority for absence. Preserve locks, conditional reads,
   revalidation, per-notebook isolation and cancellation/retry safety.
 - Embedded PicoCSS/HTMX, local licenses and unchanged logo. Escape Markdown, no
-  raw HTML or remote images. Binary options use Pico checkbox role=switch.
+  raw HTML or remote images. Markdown images load only note-owned attachments;
+  inline responses require a byte-sniffed raster image. Binary options use Pico checkbox role=switch.
   Keep static mockups separate from live writes.
 - Editor saves retain the live DOM and in-memory file queue. Save the note through
   `/save` with `Accept: application/json`, record its new validator/front matter,
