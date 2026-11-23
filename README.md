@@ -61,7 +61,7 @@ choices are preserved. Enable it for providers that need it, including the local
    defaults on; turn it off for providers such as Backblaze that reject these
    requests. Notes then uses PostgreSQL optimistic revision checks for its own
    edits. Changes made by external clients during a save can still be overwritten.
-2. Open **Notebooks** in the sidebar. The first notebook form appears inline;
+2. Open **Manage notebooks** in the sidebar. The first notebook form appears inline;
    afterward, **Add notebook** opens a dialog. Choose the connection, bucket and a
    dedicated prefix. The notebook can also be read-only; connection policy takes
    precedence.
@@ -95,6 +95,9 @@ write validators, preserves conflicting drafts and warns about unsaved changes.
 The mockup-based sidebar, note library, tag collections and reader support both
 automatic light/dark themes and mobile layouts. The split editor has title/tag
 fields, live Markdown preview, and attachment downloads, uploads and removal.
+Every notebook has a direct sidebar link; the selected notebook is highlighted
+and read-only notebooks have a lock. Tags appear as wrapping hashtag links for
+the current notebook. On mobile, notebook links use two columns.
 Title/tag edits retain imported IDs, timestamps and other YAML front matter.
 Preview omits raw HTML and images; it never saves a draft. Search and attachment
 lists update in the background.

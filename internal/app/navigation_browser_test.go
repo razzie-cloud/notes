@@ -36,6 +36,9 @@ func TestNotesNavigationBrowser(t *testing.T) {
 	c := store.Connection{ID: "connection-id", Name: "Fixture S3"}
 	books := []store.Notebook{{ID: "book-one", Name: "First notebook"}, {ID: "book-two", Name: "Second notebook"}}
 	b := browser.Start(func(r browser.Request) browser.Response {
+		if strings.HasPrefix(r.URL, "chrome-extension://") {
+			return browser.Response{Status: 204}
+		}
 		u, err := url.Parse(r.URL)
 		check(err)
 		if strings.HasPrefix(u.Path, "/static/") {
@@ -92,7 +95,7 @@ window.confirmCount=0;
 window.confirm=()=>{confirmCount++;
 return false;
 };
-el('[aria-label=Primary] a[href^="/tags"]').click();
+el('[aria-label="Current notebook"] a[href^="/tags"]').click();
 await wait(()=>location.pathname==='/tags'&&el('h1').textContent.includes('Find a thread'));
 assert(shell===document.querySelector('header'),'header reloaded');
 el('.tag-card a').click();
@@ -102,10 +105,16 @@ el('.library-tools').requestSubmit();
 await wait(()=>location.search.includes('q=term'));
 el('.library-tools a').click();
 await wait(()=>!location.search.includes('q='));
-el('.notebook-picker select').value='book-two';
-el('.notebook-picker').requestSubmit();
+el('[aria-label=Notebooks] a[href="/?notebook=book-two"]').click();
 await wait(()=>location.search.includes('book-two')&&el('#main').dataset.notebook==='book-two');
 assert(el('.service-name').href.includes('book-two'),'stale header notebook');
+assert(el('[aria-label=Notebooks] [aria-current=true]').textContent.includes('Second notebook'),'stale selected notebook');
+assert(!document.querySelector('.notebook-picker'),'dropdown still present');
+el('.context-tags a').click();
+await wait(()=>location.search.includes('tag=ideas'));
+assert(el('.context-tags [aria-current=page]').textContent==='#ideas','active hashtag');
+el('.library-tools a').click();
+await wait(()=>!location.search.includes('tag='));
 el('.note-row h2 a').click();
 await wait(()=>location.pathname==='/note');
 assert(el('.document a').getAttribute('hx-boost')==='true','relative note link not boosted');
@@ -119,7 +128,7 @@ el('[name=content]').dispatchEvent(new Event('input',{bubbles:true}));
 await wait(()=>el('#preview-status').textContent==='Live preview'&&el('#markdown-preview').textContent.includes('Preview updated'));
 assert(el('#draft-status').textContent==='Unsaved changes','new editor not bound');
 const before=location.href;
-el('.save-actions a').click();
+el('[aria-label=Notebooks] a[href="/?notebook=book-one"]').click();
 await frame();
 assert(location.href===before&&el('[name=content]').value==='Changed draft','canceled navigation lost draft');
 const unload=new Event('beforeunload',{cancelable:true});

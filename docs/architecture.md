@@ -23,16 +23,26 @@ the equivalent GET editor URL so subsequent history restores can fetch it.
 Navigation errors retain the current page/draft with a native reload link for
 retrying or restarting sign-in.
 
+The sidebar lists every owner-scoped notebook directly, including on settings
+pages. Notebook selection replaces the library dropdown. The selected notebook
+owns the library count, Browse tags link and wrapping inline hashtags; switching
+notebooks clears the previous notebook's search/tag filters. Manage notebooks
+and Connections remain separate settings links. The read-only lock reflects
+notebook or connection policy; this display metadata never authorizes writes.
+Mobile shows the notebook links in two columns and hides the contextual tag area.
+
 Run the opt-in browser regression with an installed Chromium browser:
 
 ```sh
 NOTES_BROWSER_TEST=1 CHROMIUM_EXECUTABLE_PATH=/path/to/chromium \
-  go test ./internal/app -run TestNotesNavigationBrowser -v
+  go test ./internal/app -run 'Test(NotesNavigation|NotebookSidebar)Browser$' -v
 ```
 
 It renders production templates/assets with local request fixtures, covering
 draft guards, fresh history, overlapping navigation, native saves, preview
-initialization and auth-error recovery. It does not verify live SSO or S3.
+initialization and auth-error recovery. The sidebar check covers four notebook
+states across both themes and four widths, inline tag filters, read-only/empty
+states, long names and alignment. It does not verify live SSO or S3.
 
 ## Storage configuration
 

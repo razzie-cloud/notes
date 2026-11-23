@@ -34,6 +34,7 @@ type Notebook struct {
 	FilenameEncryption, FilenameEncoding, Suffix, SecretID string
 	Revision                                               int64
 	ConnectionRevision                                     int64
+	ConnectionReadOnly                                     bool `json:"-"`
 }
 
 func (n Notebook) Writable(c Connection) bool { return !n.ReadOnly && !c.ReadOnly }
@@ -69,7 +70,7 @@ func translate(err error) error {
 }
 
 const connCols = `id::text,owner::text,name,provider,endpoint,region,path_style,read_only,revision,conditional_writes,shared,user_id_prefix,EXISTS(SELECT 1 FROM notebooks WHERE connection_id=storage_connections.id),bucket`
-const bookCols = `id,owner::text,connection_id::text,name,bucket,prefix,read_only,encrypted,directory_encryption,filename_encryption,filename_encoding,suffix,COALESCE(secret_id::text,''),revision`
+const bookCols = `id,owner::text,connection_id::text,name,bucket,prefix,read_only,encrypted,directory_encryption,filename_encryption,filename_encoding,suffix,COALESCE(secret_id::text,''),revision,EXISTS(SELECT 1 FROM storage_connections WHERE id=notebooks.connection_id AND read_only)`
 
 type scanner interface{ Scan(...any) error }
 
@@ -78,7 +79,7 @@ func scanConnection(s scanner) (c Connection, e error) {
 	return c, translate(e)
 }
 func scanNotebook(s scanner) (n Notebook, e error) {
-	e = s.Scan(&n.ID, &n.Owner, &n.ConnectionID, &n.Name, &n.Bucket, &n.Prefix, &n.ReadOnly, &n.Encrypted, &n.DirectoryEncryption, &n.FilenameEncryption, &n.FilenameEncoding, &n.Suffix, &n.SecretID, &n.Revision)
+	e = s.Scan(&n.ID, &n.Owner, &n.ConnectionID, &n.Name, &n.Bucket, &n.Prefix, &n.ReadOnly, &n.Encrypted, &n.DirectoryEncryption, &n.FilenameEncryption, &n.FilenameEncoding, &n.Suffix, &n.SecretID, &n.Revision, &n.ConnectionReadOnly)
 	return n, translate(e)
 }
 func validID(id string) bool {

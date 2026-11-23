@@ -154,6 +154,11 @@ func TestUserStorageSetupAndEncryptedRecovery(t *testing.T) {
 	if w.Code != 303 {
 		t.Fatal(w.Code, w.Body.String())
 	}
+	books, err = registry.Repo.Notebooks(ctx, testutil.Owner)
+	if err != nil || len(books) != 1 || !books[0].ConnectionReadOnly || books[0].ReadOnly {
+		t.Fatal("sidebar must reflect connection policy without changing notebook policy", books, err)
+	}
+
 	credentials, err := registry.Repo.Credentials(ctx, testutil.Owner, conn.ID)
 	if err != nil || credentials.AccessKey != "test" || credentials.SecretKey != "test" || credentials.SessionToken != "session-test-secret" || credentials.ConditionalWrites {
 		t.Fatal("credentials not retained", err)

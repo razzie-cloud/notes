@@ -80,8 +80,12 @@ func TestNotebookDialogWorkflow(t *testing.T) {
 		t.Fatal("creation form on populated list")
 	}
 	out = request("GET", "/storage", testutil.Owner, "", nil)
-	if strings.Contains(out.Body.String(), "Encrypted notes") || strings.Contains(out.Body.String(), "data-notebook-form") {
-		t.Fatal("notebooks still on connections page")
+	parts := strings.SplitN(out.Body.String(), `<main class="workspace"`, 2)
+	if len(parts) != 2 || !strings.Contains(parts[0], `href="/?notebook=`+n.ID+`"`) || !strings.Contains(parts[0], "Encrypted notes") {
+		t.Fatal("connections page lost notebook navigation")
+	}
+	if strings.Contains(parts[1], "Encrypted notes") || strings.Contains(out.Body.String(), "data-notebook-form") {
+		t.Fatal("notebook management still on connections page")
 	}
 	for _, path := range []string{"/notebooks?notebook=" + n.ID, "/storage?notebook=" + n.ID} {
 		out = request("GET", path, testutil.Owner, "", nil)

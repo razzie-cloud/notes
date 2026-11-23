@@ -1,0 +1,48 @@
+/* Notebook navigation proposal; shared palettes and Pico controls stay local. */
+.brand-group { display:flex; align-items:center; gap:.7rem; }
+.brand-group .service-name { text-decoration:none; }
+.app-layout { grid-template-columns:248px minmax(0,1fr); }
+.sidebar { gap:1.6rem; }
+.sidebar section { margin:0; min-width:0; }
+.notebooks-heading { display:flex; align-items:center; justify-content:space-between; padding:0 .85rem; margin-bottom:.7rem; }
+.sidebar .notebooks-heading .eyebrow { margin:0; padding:0; }
+.notebooks-heading .nav-count { font-size:.75rem; color:var(--pico-muted-color); }
+.sidebar nav a { min-height:44px; }
+.sidebar nav a .notebook-name { flex:1; min-width:0; overflow-wrap:anywhere; }
+.sidebar nav a[aria-current="true"] { background:#fff1cb; color:#202e50; font-weight:650; }
+[data-theme="dark"] .sidebar nav a[aria-current="true"] { background:#3a3226; color:#ffd27d; }
+.sidebar nav a:focus-visible { outline:2px solid var(--pico-primary); outline-offset:2px; }
+.notebook-lock { display:flex; flex-shrink:0; }
+.notebook-lock .icon { width:15px; height:15px; }
+.notebook-context { border-top:1px solid var(--notes-rule); padding-top:1.3rem; }
+.sidebar .current-library { font-weight:650; color:var(--pico-color); }
+.context-tags { display:flex; flex-wrap:wrap; gap:.4rem .65rem; padding:.6rem .85rem 0; }
+.context-tags a { font-size:.74rem; color:var(--pico-muted-color); text-decoration:none; }
+.context-tags a:hover { text-decoration:underline; }
+.notebook-management { margin-top:auto !important; border-top:1px solid var(--notes-rule); padding-top:1rem; }
+.sidebar .notebook-management nav a { font-size:.8rem; }
+.notebook-settings { display:inline-block; margin-top:1rem; }
+.policy-note { display:flex; gap:.65rem; align-items:center; font-size:.85rem; color:var(--pico-muted-color); margin-bottom:1.5rem; }
+.sample-search-help { margin:-.75rem 0 1.75rem; color:var(--pico-muted-color); font-size:.75rem; }
+.scope-caption { color:var(--pico-muted-color); font-size:.8rem; padding:0 .25rem; }
+.info-list div { align-items:center; gap:.75rem; }
+.section-heading h2 { display:flex; align-items:center; gap:.6rem; }
+.visually-hidden { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; border:0; }
+#notebook-workspace.htmx-request { opacity:.65; }
+[hidden] { display:none !important; }
+@media(max-width:1200px) and (min-width:761px) { .app-layout { grid-template-columns:225px minmax(0,1fr); } }
+@media(max-width:760px) {
+  .app-layout { grid-template-columns:minmax(0,1fr); }
+  .sidebar { padding:1rem; gap:.5rem; }
+  .sidebar .notebook-list,.sidebar .notebook-management { display:block; }
+  .sidebar .notebooks-heading .eyebrow { display:block; }
+  .notebooks-heading { padding:0 .5rem; margin-bottom:.5rem; }
+  .sidebar .notebook-list nav ul { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.25rem; }
+  .sidebar .notebook-list nav a { height:100%; gap:.5rem; padding:.5rem; font-size:.8rem; }
+  .sidebar .notebook-context { display:none; }
+  .sidebar .notebook-management { padding-top:.5rem; margin-top:.25rem !important; }
+  .sidebar .notebook-management nav ul { justify-content:space-between; }
+  .sidebar .notebook-management nav a { font-size:.75rem; gap:.4rem; }
+  .sidebar .notebook-management .icon { width:17px; height:17px; }
+  .section-heading { gap:.5rem; flex-wrap:wrap; }
+}

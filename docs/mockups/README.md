@@ -1,5 +1,48 @@
 # Notes design concept
 
+## Notebook sidebar proposal
+
+Notes now implements the notebook sidebar and inline hashtag navigation in its
+embedded production templates. These previews remain independent sample fixtures.
+
+Open the [light preview](notebook-sidebar.html) or
+[dark preview](dark/notebook-sidebar.html). All four sample notebooks appear as
+direct links above the current notebook's library and tags. Gold marks the
+selected notebook; a lock marks the read-only archive. **Manage notebooks** and
+**Connections** stay separate from notebook selection. On mobile the full list
+wraps into two columns, with management links underneath.
+
+Select **Personal**, **Projects**, **Team archive** or **Weekend ideas** to load
+authored HTMX fixtures. The heading, notes, tags, counts, connection summary and
+write actions update together. The archive has no creation action; Weekend
+ideas demonstrates an empty notebook. A failed load retains the current view
+and selection and offers retry guidance. Search filters sample titles locally;
+entered text is never transmitted. Theme links preserve the selected notebook,
+including direct links such as `notebook-sidebar.html#projects`.
+
+This is a standalone proposal. Reader, editor, tag and settings links open the
+existing mockups, which retain their fixed sample data and original navigation.
+Switching notebooks resets the mockup search. No settings or notes are saved.
+
+Screenshots: [light desktop](notebook-sidebar-desktop.png),
+[light mobile](notebook-sidebar-mobile.png),
+[dark desktop](dark/notebook-sidebar-desktop.png),
+[dark mobile](dark/notebook-sidebar-mobile.png),
+[read-only notebook](notebook-sidebar-readonly-desktop.png) and
+[dark read-only notebook](dark/notebook-sidebar-readonly-desktop.png).
+The preview uses an exact local copy of the production account-header styles.
+
+Brave/Chromium checked both themes at 320, 390, 768 and 1440 pixels, with all four
+notebook states at each width. Checks covered headings, assets, overflow,
+icon/count alignment, switching and contextual tags, read-only/empty states,
+search/reset, direct links, theme round trips, keyboard focus/activation and
+management navigation. Two deliberately failed loads retained the current view
+and passed retry. All 129 requests were local GETs with no submitted input;
+there were no unexpected browser/CSP errors or failed responses. Six screenshots
+were visually reviewed; local references, asset equality and Git whitespace
+were checked. No production assets changed, so service build/tests and live
+SSO/S3 checks were not run. Nothing was published or deployed.
+
 Saved S3 provider settings are called **connections** throughout these previews.
 The primary connection list and first-connection desktop screenshots were
 refreshed in both themes; other screenshots record earlier design reviews.
