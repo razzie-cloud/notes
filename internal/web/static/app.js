@@ -22,9 +22,10 @@
   }
   rememberPosition();
   function discardDraft() {
+    if (state?.busy) return false;
     return !state?.dirty || window.confirm("Discard your unsaved note changes?");
   }
-  function revision() { return state?.dirty ? state.revision : null; }
+  function revision() { return state?.dirty || state?.busy ? state.revision : null; }
   function stopPreview() {
     if (!state) return;
     clearTimeout(state.timer);
@@ -43,9 +44,267 @@
     }
     if (state?.editor !== editor) {
       stopPreview();
-      state = editor ? { editor, dirty: editor.dataset.failed === "true", revision: 0 } : null;
+      state?.operation?.abort();
+      state?.xhr?.abort();
+      state = editor ? { editor, dirty: editor.dataset.failed === "true", noteDirty: editor.dataset.failed === "true", revision: 0, files: [], notebook: document.getElementById("main").dataset.notebook } : null;
     }
   }
+
+  const byID = id => document.getElementById(id);
+  const fileSize = bytes => bytes < 1024 ? `${bytes} B` : bytes < 1048576 ? `${(bytes / 1024).toFixed(1)} KB` : `${(bytes / 1048576).toFixed(1)} MB`;
+  function fileIcon() { return byID("attachment-icon").content.firstElementChild.cloneNode(true); }
+  function feedback(message, warning = true) {
+    const notice = document.createElement("div");
+    notice.className = warning ? "notice warning" : "notice";
+    notice.textContent = message;
+    byID("save-feedback").replaceChildren(notice);
+    byID("save-feedback").focus({ preventScroll: true });
+    byID("save-feedback").scrollIntoView({ block: "nearest" });
+  }
+  function renderFiles(active) {
+    if (state !== active || !byID("pending-list")) return;
+    byID("pending-list").replaceChildren();
+    for (const item of active.files) {
+      const row = document.createElement("li");
+      row.className = "attachment-row";
+      row.innerHTML = '<div class="file-copy"><p></p><small></small></div><span class="badge file-state"></span><button type="button" class="text-button">Remove</button>';
+      row.prepend(fileIcon());
+      row.querySelector("p").textContent = item.file.name;
+      row.querySelector("small").textContent = fileSize(item.file.size);
+      const badge = row.querySelector(".file-state");
+      badge.textContent = item.result ? "Uploaded" : item.status;
+      badge.classList.add(item.result ? "green" : "amber");
+      const remove = row.querySelector("button");
+      remove.setAttribute("aria-label", `Remove ${item.file.name}`);
+      remove.hidden = !!item.result;
+      remove.disabled = !!active.busy;
+      remove.addEventListener("click", () => {
+        const index = active.files.indexOf(item);
+        active.files.splice(index, 1);
+        active.dirty = active.noteDirty || active.files.length > 0;
+        active.revision++;
+        renderFiles(active);
+        const buttons = [...byID("pending-list").querySelectorAll("button:not([hidden])")];
+        (buttons[Math.min(index, buttons.length - 1)] || byID("add-files")).focus();
+        byID("queue-announcement").textContent = `${item.file.name} removed from pending uploads.`;
+      });
+      byID("pending-list").append(row);
+    }
+    byID("pending-section").hidden = active.files.length === 0;
+    byID("pending-count").textContent = active.files.length;
+    byID("queue-title").textContent = active.files.some(item => item.result) ? "Upload list" : "Pending upload";
+    byID("pending-size").textContent = `${fileSize(active.files.reduce((sum, item) => sum + item.file.size, 0))} total`;
+    const attached = byID("saved-list").children.length;
+    byID("saved-count").textContent = attached;
+    byID("saved-section").hidden = attached === 0;
+    byID("empty-attachments").hidden = attached > 0 || active.files.length > 0;
+    byID("save-note").textContent = active.busy === "save" ? "Saving…" : active.editor.elements.etag.value === "*" ? "Create note" : "Save changes";
+    if (!active.busy) byID("draft-status").textContent = active.files.length
+      ? `Unsaved changes · ${active.files.filter(item => !item.result).length} files pending`
+      : active.noteDirty ? "Unsaved changes" : "Explicit save · Markdown stays portable.";
+  }
+  function busy(active, kind) {
+    active.busy = kind;
+    active.revision++;
+    byID("editor-fields").disabled = !!kind;
+    for (const selector of ["#add-files", "#attachment-files", "#save-note", "#saved-list button"]) {
+      for (const control of document.querySelectorAll(selector)) control.disabled = !!kind;
+    }
+    active.editor.setAttribute("aria-busy", String(!!kind));
+    renderFiles(active);
+  }
+  function contentURL(active, kind, key) {
+    const url = new URL(`/v1/${kind}/` + key.split("/").map(encodeURIComponent).join("/"), location.origin);
+    url.searchParams.set("notebook", active.notebook);
+    return url.href;
+  }
+  function requestError(status, upload = false) {
+    if (status === 401) return "Your session could not be verified. Sign in in another tab, then retry. Your draft and files are still here.";
+    if (status === 403) return "This notebook or its connection is read-only, or access is no longer available. Your draft and files are still here.";
+    if (status === 412) return upload ? "This attachment already exists. Remove it from the pending list or rename the file before adding it again." : "This note changed elsewhere. Your draft and pending files are still here. Open the current note in another tab and compare before saving.";
+    if (status === 413) return upload ? "This attachment exceeds the allowed size." : "This note exceeds the allowed size. Your draft and files are still here.";
+    return upload ? "The attachment could not be uploaded. Your file list is still here." : "The save could not be completed. Your draft and files are still here.";
+  }
+  async function saveNote(active) {
+    const data = new URLSearchParams(new FormData(active.editor));
+    const response = await fetch(active.editor.action, { method: "POST", body: data, headers: { Accept: "application/json" }, redirect: "error", signal: AbortSignal.any([active.operation.signal, AbortSignal.timeout(65000)]) });
+    const result = response.headers.get("Content-Type")?.includes("application/json") ? await response.json() : null;
+    if (!response.ok) throw new Error(result?.message || requestError(response.status));
+    if (result?.key !== active.editor.elements.key.value || !result.etag || typeof result.front_matter !== "string") throw new Error(requestError(0));
+    if (state !== active) throw new Error(requestError(0));
+    active.editor.elements.etag.value = result.etag;
+    active.editor.elements.front_matter.value = result.front_matter;
+    active.editor.elements.key.readOnly = true;
+    active.noteDirty = false;
+    const url = new URL("/edit", location.href);
+    url.search = new URLSearchParams({ notebook: active.notebook, key: result.key });
+    history.replaceState(history.state, "", url);
+    currentURL = location.href;
+    rendered = { position, url: currentURL };
+    document.querySelector(".page-heading h1").textContent = "Edit note";
+    document.querySelector('nav[aria-label="breadcrumb"] li:last-child').textContent = "Edit note";
+    const title = active.editor.elements.title.value.trim();
+    document.title = (title ? title + " · " : "") + "Notes · Razzie Cloud";
+  }
+  function uploadFile(active, item, progress) {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      active.xhr = xhr;
+      const key = active.editor.elements.key.value + "/" + item.file.name;
+      const url = contentURL(active, "attachments", key);
+      xhr.open("PUT", url);
+      xhr.timeout = 65000;
+      xhr.responseType = "json";
+      xhr.setRequestHeader("Accept", "application/json");
+      xhr.setRequestHeader("Content-Type", "application/octet-stream");
+      xhr.setRequestHeader("If-None-Match", "*");
+      xhr.upload.addEventListener("progress", event => { if (event.lengthComputable) progress(event.loaded); });
+      xhr.addEventListener("load", () => {
+        if (xhr.status >= 200 && xhr.status < 300 && xhr.responseURL === url && xhr.response?.key === key && xhr.response?.etag) resolve(xhr.response);
+        else reject(new Error(requestError(xhr.status, true)));
+      });
+      for (const event of ["error", "timeout", "abort"]) xhr.addEventListener(event, () => reject(new Error("Upload interrupted. Your file list is still here. Retrying never overwrites existing attachments.")));
+      xhr.send(item.file);
+    });
+  }
+  function attachFile(active, item) {
+    const row = document.createElement("div");
+    row.className = "attachment-row";
+    row.dataset.filename = item.file.name;
+    const copy = document.createElement("div");
+    copy.className = "file-copy";
+    copy.innerHTML = '<p><a download></a></p><small></small>';
+    copy.querySelector("a").href = contentURL(active, "attachments", item.result.key);
+    copy.querySelector("a").textContent = item.file.name;
+    copy.querySelector("small").textContent = fileSize(item.file.size);
+    const form = document.createElement("form");
+    form.method = "post";
+    form.action = "/attachments/delete?" + new URLSearchParams({ notebook: active.notebook });
+    form.setAttribute("data-attachment-form", "");
+    for (const [name, value] of Object.entries({ note: active.editor.elements.key.value, key: item.result.key, etag: item.result.etag })) {
+      const field = document.createElement("input");
+      field.type = "hidden"; field.name = name; field.value = value;
+      form.append(field);
+    }
+    const remove = document.createElement("button");
+    remove.type = "submit";
+    remove.className = "text-button";
+    remove.textContent = "Remove";
+    remove.setAttribute("aria-label", `Remove ${item.file.name}`);
+    form.append(remove);
+    row.append(fileIcon(), copy, form);
+    byID("saved-list").append(row);
+  }
+  async function saveEditor(active) {
+    if (active.busy || !byID("save-note")) return;
+    active.operation = new AbortController();
+    // FormData must include the enabled fields before the save locks the editor.
+    const saving = saveNote(active);
+    busy(active, "save");
+    byID("save-feedback").replaceChildren();
+    byID("draft-status").textContent = "Saving note…";
+    let current;
+    let saved = false;
+    try {
+      await saving;
+      saved = true;
+      const remaining = active.files.filter(item => !item.result);
+      const total = remaining.reduce((sum, item) => sum + Math.max(1, item.file.size), 0);
+      let completed = 0;
+      byID("upload-progress").hidden = remaining.length === 0;
+      byID("draft-status").textContent = remaining.length ? "Uploading attachments…" : "Finishing save…";
+      for (const [index, item] of remaining.entries()) {
+        current = item;
+        item.status = "Uploading";
+        renderFiles(active);
+        byID("upload-label").textContent = `Uploading ${index + 1} of ${remaining.length}`;
+        byID("upload-detail").textContent = item.file.name;
+        const progress = loaded => {
+          if (state !== active) return;
+          const percent = Math.min(index === remaining.length - 1 && item.result ? 100 : 99, Math.floor((completed + Math.min(Math.max(1, item.file.size), loaded)) / total * 100));
+          byID("upload-bar").value = percent;
+          byID("upload-bar").textContent = `${percent}%`;
+          byID("upload-percent").textContent = `${percent}%`;
+        };
+        progress(0);
+        item.result = await uploadFile(active, item, progress);
+        progress(Math.max(1, item.file.size));
+        completed += Math.max(1, item.file.size);
+      }
+      if (state !== active) return;
+      for (const item of active.files) attachFile(active, item);
+      active.files = [];
+      active.dirty = false;
+      feedback("Saved. Your note and attachments are up to date.", false);
+    } catch (error) {
+      if (state !== active) return;
+      if (current && !current.result) current.status = "Retry needed";
+      active.dirty = true;
+      active.noteDirty ||= !saved;
+      const message = error instanceof TypeError ? requestError(0) : error.message;
+      feedback(saved ? `The note was saved, but an attachment upload failed. ${message} Files marked Uploaded will be kept; Save retries the remaining files.` : message);
+    } finally {
+      if (state === active) {
+        active.xhr = null;
+        active.operation = null;
+        byID("upload-progress").hidden = true;
+        busy(active, false);
+      }
+    }
+  }
+  async function removeAttachment(active, form) {
+    if (active.busy) return;
+    const data = new URLSearchParams(new FormData(form));
+    active.operation = new AbortController();
+    busy(active, "remove");
+    byID("draft-status").textContent = "Removing attachment…";
+    let focus;
+    try {
+      const response = await fetch(form.action, { method: "POST", body: data, headers: { Accept: "application/json" }, redirect: "error", signal: AbortSignal.any([active.operation.signal, AbortSignal.timeout(65000)]) });
+      if (response.status !== 204) throw new Error(requestError(response.status, true));
+      if (state !== active) return;
+      const row = form.closest(".attachment-row");
+      const index = [...row.parentElement.children].indexOf(row);
+      const name = row.dataset.filename;
+      row.remove();
+      const buttons = [...byID("saved-list").querySelectorAll("button")];
+      focus = buttons[Math.min(index, buttons.length - 1)] || byID("add-files");
+      byID("queue-announcement").textContent = `${name} removed from attached files.`;
+    } catch {
+      if (state === active) feedback("The attachment could not be removed. Your draft, attached file and pending files are still here. Try Remove again.");
+    } finally {
+      if (state === active) { active.operation = null; busy(active, false); focus?.focus(); }
+    }
+  }
+  document.addEventListener("click", event => {
+    if (event.target.closest("#add-files") && !state?.busy) byID("attachment-files").click();
+  });
+  document.addEventListener("click", event => {
+    if (state?.busy && event.target.closest('a:not([download]):not([target="_blank"])')) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+  }, true);
+  document.addEventListener("change", event => {
+    if (event.target.id !== "attachment-files" || !state || state.busy) return;
+    const names = new Set([...document.querySelectorAll("#saved-list [data-filename]")].map(row => row.dataset.filename));
+    for (const item of state.files) names.add(item.file.name);
+    const limit = Number(byID("editor-attachments").dataset.limit);
+    const rejected = [];
+    let added = 0;
+    for (const file of event.target.files) {
+      if (!file.name || file.name === "." || file.name === ".." || /[/\\\p{Cc}]/u.test(file.name)) rejected.push(`${file.name}: invalid filename`);
+      else if (limit > 0 && file.size > limit) rejected.push(`${file.name}: exceeds ${fileSize(limit)}`);
+      else if (names.has(file.name)) rejected.push(`${file.name}: already attached or queued`);
+      else { state.files.push({ file, status: "Pending" }); names.add(file.name); added++; }
+    }
+    event.target.value = "";
+    if (added) { state.dirty = true; state.revision++; }
+    byID("file-warning").textContent = rejected.join(". ");
+    byID("file-warning").hidden = rejected.length === 0;
+    byID("queue-announcement").textContent = `${added} ${added === 1 ? "file" : "files"} added. ${state.files.length} in the upload list.`;
+    renderFiles(state);
+  });
   function navigationError(message, destination = location.href) {
     if (!returning && location.href !== rendered.url) restorePosition(rendered);
     const status = document.getElementById("navigation-status");
@@ -62,6 +321,7 @@
   document.addEventListener("input", event => {
     if (!state || !state.editor.contains(event.target)) return;
     state.dirty = true;
+    state.noteDirty = true;
     state.revision++;
     document.getElementById("draft-status").textContent = "Unsaved changes";
     if (event.target.name !== "content") return;
@@ -91,17 +351,16 @@
     }, 350);
   });
   document.addEventListener("submit", event => {
-    if (event.target === state?.editor) state.dirty = false;
-    // Attachment changes retain their normal POST/redirect flow. Do not submit
-    // them while an unsaved Markdown draft would be discarded by the response.
-    if (state?.dirty && event.target.matches("[data-attachment-form]")) {
+    if (event.target === state?.editor) {
       event.preventDefault();
-      document.querySelector(".attachment-status").hidden = false;
-      document.getElementById("draft-status").textContent = "Save changes before changing attachments";
+      void saveEditor(state);
+    } else if (state && event.target.matches("[data-attachment-form]")) {
+      event.preventDefault();
+      void removeAttachment(state, event.target);
     }
   });
   window.addEventListener("beforeunload", event => {
-    if (state?.dirty) { event.preventDefault(); event.returnValue = ""; }
+    if (state?.dirty || state?.busy) { event.preventDefault(); event.returnValue = ""; }
   });
   document.addEventListener("htmx:beforeRequest", event => {
     if (event.detail.target?.id !== "app-layout") return;
@@ -134,6 +393,8 @@
   document.addEventListener("htmx:beforeCleanupElement", event => {
     if (state && (event.detail.elt === state.editor || event.detail.elt.contains(state.editor))) {
       stopPreview();
+      state.operation?.abort();
+      state.xhr?.abort();
       state = null;
     }
   });

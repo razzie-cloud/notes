@@ -1,5 +1,82 @@
 # Notes design concept
 
+## Save-time attachments proposal
+
+Open the existing-note editor in [light](attachments.html) or
+[dark](dark/attachments.html), or start a new note in
+[light](attachments-new.html) or [dark](dark/attachments-new.html).
+
+- **Add files** opens the native file chooser with multiple selection. Opening it
+  again appends to the pending list. Canceling the chooser retains the list.
+- Each pending file shows its name, size and status, with an individual **Remove**
+  action. Selecting an already queued or attached filename leaves it unchanged
+  and explains the duplicate. Removing a pending file allows selecting it again.
+- Already attached files use the same file icon as pending files and also have
+  **Remove**, including files just saved in this preview. Removal is a separate action, retaining the current draft and pending
+  upload list. A failed removal keeps the attachment and permits retry.
+- **Save changes** or **Create note** saves the note, then uploads its attachments.
+  One progress bar shows overall upload progress, the current filename and file
+  count. Controls pause during save; there is no separate upload action.
+- New notes support attachments before their first save. The existing-note preview
+  starts with three pending sample files and two already attached sample downloads.
+  **Add sample files** in the preview bar adds another batch without a local file.
+- **Preview save outcomes** demonstrates an interrupted upload and a note conflict.
+  Interrupted uploads keep the draft and list, distinguish uploaded files from
+  those needing retry, and let Save retry the remaining files. A conflict uploads
+  nothing. Saving a new note may succeed before an attachment fails; this partial
+  outcome is explicitly described instead of showing a successful batch.
+- Theme switches preserve the current draft and queue in the page. Reloading or
+  navigating away resets this simulation. Markdown rendering is a fixed example.
+
+File contents are never read or uploaded. Only filenames and sizes are held in
+memory. Authored HTMX receipts use local GETs with `hx-params="none"`; entered
+editor values never leave the page. These focused previews remain independent
+fixtures. Notes now implements this flow in its production editor, with real
+conditional saves/uploads and draft-preserving removal. Attached-file removal in
+these static previews is still simulated.
+
+Screenshots: [pending files](attachments-desktop.png),
+[mobile](attachments-mobile.png), [dark pending files](dark/attachments-desktop.png),
+[dark mobile](dark/attachments-mobile.png),
+[new empty note](attachments-new-empty-desktop.png),
+[new empty mobile](attachments-new-empty-mobile.png),
+[new queued note](attachments-new-desktop.png),
+[dark new queued note](dark/attachments-new-mobile.png),
+[upload progress](attachments-progress-desktop.png),
+[dark progress](dark/attachments-progress-mobile.png),
+[interrupted upload](attachments-interrupted-desktop.png) and
+[dark interrupted upload](dark/attachments-interrupted-desktop.png).
+Full-page views: [existing note](attachments-page-desktop.png),
+[dark existing note](dark/attachments-page-desktop.png),
+[new note](attachments-new-page-desktop.png) and
+[dark new note](dark/attachments-new-page-desktop.png).
+
+Run the maintained mockup browser check from `notes/`:
+
+```sh
+CHROMIUM_EXECUTABLE_PATH=/usr/bin/brave go run tests/attachments-mockup-browser.go
+```
+
+It serves a temporary loopback preview, captures the screenshots and stops its
+server/browser afterward. No production service or storage backend is involved.
+
+Verification passed with headless Brave/Chromium: both full pages in light/dark
+at 320, 390, 768 and 1440 pixels (16 layouts), native multiple/repeated selection,
+chooser cancellation, duplicate filenames, individual removal/reselection,
+keyboard activation and focus, empty/long/untrusted filenames, new notes with
+and without attachments, theme switches, upload progress, save locking,
+interrupted uploads/retry, conflicts, a deliberately failed receipt/retry, and
+removal of existing/newly saved attachments with failure/retry and draft retention,
+and matching file icons and filename alignment before/after saving.
+Alignment, loaded assets and overflow checks passed. All requests were local
+GETs without editor values or file contents; there were no unexpected browser,
+CSP, console or HTTP failures. Twenty-two screenshots were refreshed; attached-file
+icons and Remove controls were visually reviewed on desktop/mobile in both themes. Local-reference,
+account-header equality and Git whitespace checks passed. Loopback sockets and
+headless Brave required running outside the sandbox. Temporary servers and
+browsers were stopped. Production build/vet/service tests, live SSO/S3,
+publication and deployment were not run for these static mockups.
+
 ## Default notebook proposal
 
 Open the library in [light](default-notebook.html) or

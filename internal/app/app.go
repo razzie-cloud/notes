@@ -526,6 +526,7 @@ type View struct {
 	Rendered                                               template.HTML
 	Modified                                               time.Time
 	Attachments                                            []Attachment
+	MaxAttachmentBytes                                     int64
 	Notebook                                               store.Notebook
 	Notebooks                                              []store.Notebook
 	Writable                                               bool
@@ -559,6 +560,7 @@ func (a *App) render(w http.ResponseWriter, r *http.Request, v View, status int)
 	v.Notebook = a.Notebook
 	v.Notebooks = a.Notebooks
 	v.Writable = a.Writable
+	v.MaxAttachmentBytes = a.Config.MaxAttachmentBytes
 	v.DefaultSaved = r.Context().Value(defaultNotebookSavedKey{}) == true
 	if v.User == "" {
 		v.User = "Your account"
@@ -665,7 +667,7 @@ func (a *App) save(w http.ResponseWriter, r *http.Request) {
 		content, err := composeMarkdown(v.FrontMatter, v.Body, v.Title, v.TagsText)
 		if err != nil {
 			v.Message = "Check the note metadata. Your draft is preserved below."
-			a.render(w, r, v, 422)
+			a.saveResponse(w, r, v, 422)
 			return
 		}
 		v.Content = content
@@ -681,7 +683,7 @@ func (a *App) save(w http.ResponseWriter, r *http.Request) {
 	}
 	if _, err := index.Parse(key, []byte(v.Content)); err != nil {
 		v.Message = err.Error()
-		a.render(w, r, v, 422)
+		a.saveResponse(w, r, v, 422)
 		return
 	}
 	if v.ETag != "*" && !validETag(v.ETag) {
@@ -713,7 +715,21 @@ func (a *App) save(w http.ResponseWriter, r *http.Request) {
 	if status == 503 {
 		a.logFailure(w, r, e)
 	}
-	a.render(w, r, v, status)
+	a.saveResponse(w, r, v, status)
+}
+
+// JSON saves keep the live editor and selected files in the browser.
+func (a *App) saveResponse(w http.ResponseWriter, r *http.Request, v View, status int) {
+	if r.Header.Get("Accept") != "application/json" {
+		a.render(w, r, v, status)
+		return
+	}
+	if status >= 400 {
+		jsonResponse(w, status, map[string]string{"message": v.Message})
+		return
+	}
+	front, _ := splitFrontMatter(v.Content)
+	jsonResponse(w, status, map[string]string{"key": v.Key, "etag": v.ETag, "front_matter": front})
 }
 func (a *App) deleteForm(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 4096)

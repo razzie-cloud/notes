@@ -95,6 +95,12 @@ write validators, preserves conflicting drafts and warns about unsaved changes.
 The mockup-based sidebar, note library, tag collections and reader support both
 automatic light/dark themes and mobile layouts. The split editor has title/tag
 fields, live Markdown preview, and attachment downloads, uploads and removal.
+**Add files** queues multiple selections, including before a new note's first save.
+Remove pending files individually; **Create note** or **Save changes** saves the
+note and uploads its queue with byte progress. Confirmed uploads are kept when a
+later file fails, and retry skips them. Attached files retain their own **Remove**
+action without discarding the current draft or pending files. Both lists use the
+same file icons. Unsaved file selections stay in the editor's memory only.
 Every notebook has a direct sidebar link; the selected notebook is highlighted
 and read-only notebooks have a lock. Tags appear as wrapping hashtag links for
 the current notebook. On mobile, notebook links use two columns. Choose **Make default**

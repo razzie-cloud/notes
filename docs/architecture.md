@@ -24,9 +24,14 @@ History snapshots stay disabled. Back/Forward fetch fresh HTML for the same
 layout region. An unsaved editor guards panel changes and history traversal as
 well as native page exits. Canceling retains its draft and URL; obsolete requests
 cannot overwrite a newer view. Preview listeners initialize after swaps and
-pending preview work stops when its editor is removed. Explicit saves and
-attachment mutations retain their normal form flow. A rendered save result uses
-the equivalent GET editor URL so subsequent history restores can fetch it.
+pending preview work stops when its editor is removed. Explicit saves retain the
+live editor and its in-memory file queue. The browser requests JSON from `/save`,
+records the returned write token/front matter and replaces its URL with the
+equivalent GET editor URL. Native form responses remain available. Attachment
+removal enhances the existing form route with JSON/204, retaining the current
+draft and pending files. Busy saves/removals prevent panel navigation; obsolete
+requests cannot replace the working editor. Cleanup aborts requests when an
+editor is removed.
 Navigation errors retain the current page/draft with a native reload link for
 retrying or restarting sign-in.
 
@@ -67,17 +72,22 @@ Run the opt-in browser regression with an installed Chromium browser:
 
 ```sh
 NOTES_BROWSER_TEST=1 CHROMIUM_EXECUTABLE_PATH=/path/to/chromium \
-  go test ./internal/app -run 'Test(NotesNavigation|NotebookSidebar|DefaultNotebook)Browser$' -v
+  go test ./internal/app -run 'Test(NotesNavigation|NotebookSidebar|DefaultNotebook|Attachments)Browser$' -v
 ```
 
 It renders production templates/assets with local request fixtures, covering
-draft guards, fresh history, overlapping navigation, native saves, preview
+draft guards, fresh history, overlapping navigation, explicit saves, preview
 initialization and auth-error recovery, plus tile hover/focus, background clicks,
 secondary controls and history in both themes at four widths. The sidebar check
 covers four notebook states across both themes and four widths, inline tag filters, read-only/empty
 states, long names and alignment. The default-notebook check additionally needs
 a disposable loopback `TEST_DATABASE_URL`; it exercises real handlers, migrations,
-preference writes and in-memory S3 content in both themes at four widths. These
+preference writes and in-memory S3 content in both themes at four widths.
+The attachment check also requires that database and uses a real loopback HTTP
+server with the production handlers/CSP, native XHR uploads/downloads and an
+in-memory S3 fixture. It covers new/existing notes, progress, pending/attached
+removal, partial upload/retry, conflicts, expired sessions and read-only controls.
+These
 checks do not establish live SSO or production S3 acceptance.
 
 ## Storage configuration
@@ -307,9 +317,20 @@ to retain one page-level h1. Preview performs no S3 write. Title and tag control
 merge into the original YAML tree, preserving unknown fields, IDs and timestamps.
 Reading/indexing never rewrites imported content. Save failures retain title, tags,
 body and the original write token; the unsaved-draft warning also survives the
-failed response. Attachment forms require saving a dirty note first. Removal uses
-a current storage write validator, including database revisions in compatibility
-mode. Library/attachment lists and tag counts remain derived and eventually
+failed response. **Add files** accepts multiple selections and appends to a
+visible queue; individual removal and duplicate-name/size checks happen before
+upload. A new note can queue files before creation. Save writes the note first,
+then uploads remaining files individually through the existing conditional PUT
+API. Its XHR progress counts bytes across the remaining batch and reaches 100%
+only after its last confirmed write. Inputs/mutations pause during save.
+Pending file references and confirmed upload results stay only in editor memory;
+failures retain them and retries skip acknowledged uploads. Unacknowledged writes
+may already exist after a lost response; retries keep create-only preconditions
+and report a conflict rather than overwrite. Saving the note and its attachments
+is not one storage transaction. Completed files immediately get download/Remove
+controls when the batch finishes, without waiting for indexing. Removal retains
+the draft/queue and uses a current storage write validator, including database
+revisions in compatibility mode. Library/attachment lists and tag counts remain derived and eventually
 consistent; tag navigation shows up to 200 most-used tags.
 
 S3 holds authoritative content/front matter. PostgreSQL contains **two kinds of
@@ -422,10 +443,10 @@ also notebook-scoped; they do not grant access to another owner's configuration.
 | Method / path | Behavior |
 | --- | --- |
 | `GET /note?key=<path>.md` | Authoritative rendered reader, scoped attachment downloads |
-| `GET /edit?key=<path>.md`, `POST /save` | Split editor and explicit save with draft retention |
+| `GET /edit?key=<path>.md`, `POST /save` | Split editor and explicit save with draft retention; JSON Accept returns key/etag/front_matter |
 | `GET /tags` | Notebook-scoped tag collections |
 | `POST /preview` | Bounded Markdown-to-HTML preview, without persistence |
-| `POST /attachments/delete` | Owner/notebook-scoped conditional attachment removal |
+| `POST /attachments/delete` | Owner/notebook-scoped conditional removal; JSON Accept returns 204, native forms redirect |
 | `GET /v1/notes?q=words&tag=exact&limit=50&offset=0` | Indexed JSON; max 100 results, max offset 1,000,000 |
 | `GET /v1/notes/<path>.md` | Authoritative Markdown, write ETag, S3 version ID |
 | `PUT /v1/notes/<path>.md` | Raw UTF-8; If-None-Match: * creates (201), quoted If-Match updates (200) |

@@ -58,6 +58,13 @@
 - Embedded PicoCSS/HTMX, local licenses and unchanged logo. Escape Markdown, no
   raw HTML or remote images. Binary options use Pico checkbox role=switch.
   Keep static mockups separate from live writes.
+- Editor saves retain the live DOM and in-memory file queue. Save the note through
+  `/save` with `Accept: application/json`, record its new validator/front matter,
+  then upload pending files through conditional attachment PUTs. Retry skips
+  acknowledged uploads; never overwrite duplicate names. New notes can queue files
+  before creation. Attachment removal uses its existing form route with JSON/204
+  enhancement, retaining drafts and pending files. Preserve native form responses,
+  current write validators, busy/draft history guards and cleanup after swaps.
 - Use the shared `static/account-header.css`, identical to Gateway and Files:
   shield, gateway-linked username and inline Administrator badge only for the
   verified signed admin role. Use public `gatewayidentity.AccountURL`, never the

@@ -1,5 +1,46 @@
 # Implementation verification
 
+## Save-time attachment queue (2026-11-23)
+
+The production editor implements the reviewed attachment mockups: repeated
+multi-file selection, individual pending removal, matching file icons, a Save
+action that writes the note before uploading its queue, and byte progress.
+New notes support attachments before their first save. Existing/newly uploaded
+attachments retain download and conditional Remove controls. Save/removal keeps
+the current editor; failures retain drafts, pending files and confirmed upload
+results. Retry skips acknowledged uploads. Native save/removal responses remain
+available alongside the JSON enhancement.
+
+Validation used a disposable loopback PostgreSQL container with memory-only data,
+random test schemas, in-memory S3, and headless Brave/Chromium:
+
+- `gofmt`, `go build ./...`, `go vet ./...`, `go test ./...` and
+  `go test -race ./...` passed. The full/race suites each passed 169 tests.
+  New integration coverage checks JSON save/metadata/validators, failure and
+  duplicate-write handling, owner isolation, read-only policy and JSON removal
+  in encrypted notebooks with conditional writes both enabled and disabled.
+- The opt-in `TestAttachmentsBrowser`, `TestNotesNavigationBrowser`,
+  `TestNotebookSidebarBrowser` and `TestDefaultNotebookBrowser` passed. The
+  attachment check uses real HTTP handlers and actual browser uploads/downloads,
+  verifying exact bytes, zero-byte files, keyboard chooser activation, repeated
+  selection, pending removal/reselection, duplicate/invalid/oversized rejection,
+  byte progress, new/existing saves, retained URLs/history/shell, partial retry,
+  attached removal/failure/retry, stale note conflicts, expired sessions, and
+  read-only controls. Both themes cover 320/390/768/1440-pixel widths.
+- Twelve production screenshots were captured; representative light/dark
+  mobile/desktop pending, progress and saved states were visually inspected.
+  Alignment, overflow, CSP and browser-error assertions passed. A navigation
+  test now waits for its history response's element without asserting while
+  that response is still in flight.
+- Shared account-header CSS equality, local documentation links and
+  `git diff --check` passed. The temporary browser/HTTP fixtures and PostgreSQL
+  container were removed. Local sockets required running outside the sandbox.
+
+This does not establish live SSO or production S3 acceptance. No publication or
+deployment ran. An unacknowledged write can already exist after a lost response;
+retry preserves conditional create/update checks and reports conflicts rather
+than overwriting it. The browser queue is not persisted across page exits.
+
 Verified on 2026-11-10 using Go 1.27, disposable loopback PostgreSQL 14 with data
 under `/tmp`, random integration schemas, and in-memory S3. No production data,
 Docker context, live deployment or external provider was changed.

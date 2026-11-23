@@ -134,6 +134,10 @@ func (a *App) deleteAttachmentForm(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, err)
 		return
 	}
+	if r.Header.Get("Accept") == "application/json" {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	http.Redirect(w, r, "/edit?notebook="+url.QueryEscape(a.Notebook.ID)+"&key="+url.QueryEscape(note), http.StatusSeeOther)
 }
 

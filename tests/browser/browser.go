@@ -195,6 +195,10 @@ func (b *Browser) receive(route func(Request) Response) {
 					Request Request `json:"request"`
 				}
 				check(json.Unmarshal(raw, &p))
+				if route == nil {
+					b.Call("Fetch.continueRequest", map[string]any{"requestId": p.ID})
+					return
+				}
 				response := route(p.Request)
 				if response.Status == 0 {
 					response.Status = 200

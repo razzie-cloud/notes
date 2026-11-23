@@ -1,0 +1,53 @@
+/* Save-time attachment proposal, using the current Notes shell and palette. */
+button[type] { margin:0; }
+#editor-fields { margin:0; padding:0; border:0; min-width:0; }
+.editor-source textarea { min-height:245px; }
+.path-details { margin:1rem 0 0; font-size:.8rem; }
+.path-details label { margin-top:.8rem; }
+.attachment-heading { margin-bottom:.5rem; }
+.attachment-heading h2 { display:flex; align-items:center; gap:.6rem; }
+.attachment-help { margin:0 0 1.3rem; font-size:.82rem; }
+.queue-heading,.queue-heading h3,.progress-heading { display:flex; align-items:center; justify-content:space-between; gap:.6rem; }
+.queue-heading { margin-bottom:.3rem; }
+.queue-heading h3,.saved-heading { font-size:.8rem; margin:0; line-height:1.5; }
+.file-list { list-style:none; padding:0; margin:0; }
+.file-list li { list-style:none; margin:0; }
+.file-list .attachment-row { display:grid; grid-template-columns:34px minmax(0,1fr) 90px 52px; gap:.8rem; padding:.75rem 0; }
+.file-state { justify-self:end; }
+.file-symbol { display:grid; place-items:center; width:34px; height:38px; border:1px solid var(--notes-rule); border-radius:.35rem; background:var(--pico-card-sectioning-background-color); color:var(--pico-muted-color); }
+.file-copy { min-width:0; overflow-wrap:anywhere; }
+.file-copy p { font-size:.85rem; margin:0 0 .1rem; line-height:1.5; }
+.file-copy small { font-size:.74rem; }
+.file-list .text-button,#saved-list .text-button { min-height:44px; padding:.4rem .25rem; font-size:.8rem; }
+.saved-heading { display:flex; align-items:center; gap:.6rem; margin:1.6rem 0 .25rem; color:var(--pico-muted-color); }
+#saved-list .attachment-row { display:grid; grid-template-columns:34px minmax(0,1fr) 52px; gap:.8rem; padding:.65rem 0; }
+#saved-list .attachment-row:last-child { border-bottom:0; }
+.empty-attachments { font-size:.82rem; padding:1rem; margin:0; background:var(--pico-card-sectioning-background-color); border:1px dashed var(--notes-rule); border-radius:.5rem; }
+.save-area { border-top:1px solid var(--notes-rule); }
+.save-area>.save-actions { border:0; }
+.save-area>#save-feedback:not(:empty),#upload-progress { margin:1.2rem 1.5rem 0; }
+#save-feedback .notice { margin:0; }
+.progress-heading label,.progress-heading span { margin:0; font-size:.82rem; font-weight:600; }
+#upload-bar { display:block; height:.6rem; margin:.6rem 0; accent-color:var(--pico-primary); }
+.save-examples { max-width:34rem; }
+.save-examples label { margin-top:1rem; }
+.save-examples select { margin-bottom:.5rem; }
+.save-examples small { display:block; }
+.preview-bar .text-button { font-size:.7rem; padding:.1rem .3rem; min-height:28px; }
+[aria-disabled="true"] { pointer-events:none; opacity:.6; }
+:focus-visible { outline:2px solid var(--pico-primary); outline-offset:3px; }
+@media(max-width:760px) {
+  .editor-source textarea { min-height:225px; }
+  .attachment-heading { flex-wrap:nowrap; }
+  .file-list .attachment-row { grid-template-columns:28px minmax(0,1fr) 52px; gap:.45rem .6rem; }
+  .file-symbol { width:28px; height:34px; }
+  .file-copy { grid-column:2; }
+  #saved-list .attachment-row { grid-template-columns:28px minmax(0,1fr) 52px; gap:.45rem .6rem; }
+  #saved-list .file-symbol { grid-row:auto; }
+  .file-state { grid-column:2; justify-self:start; }
+  .file-list .text-button { grid-column:3; grid-row:1 / 3; }
+  .file-symbol { grid-row:1 / 3; }
+  .queue-heading { flex-wrap:wrap; gap:.25rem; }
+  .save-area>#save-feedback:not(:empty),#upload-progress { margin-inline:1.1rem; }
+  .save-actions { padding-inline:1.1rem; }
+}

@@ -66,6 +66,13 @@ func TestNotesNavigationBrowser(t *testing.T) {
 		if failNext.CompareAndSwap(1, 0) {
 			return browser.Response{Status: 401, Body: []byte("Verified user required")}
 		}
+		if u.Path == "/save" {
+			for name, value := range r.Headers {
+				if strings.EqualFold(name, "Accept") && value == "application/json" {
+					return browser.Response{Type: "application/json", Body: []byte(`{"key":"note.md","etag":"\"saved\"","front_matter":""}`)}
+				}
+			}
+		}
 		pages.Add(1)
 		book := books[0]
 		if u.Query().Get("notebook") == books[1].ID {
@@ -245,11 +252,11 @@ assert(document.activeElement===tile.querySelector('.tile-link'),'primary link c
 				}
 				switch tile {
 				case ".note-row":
-					b.Run(`await wait(()=>location.pathname==='/note'&&document.querySelector('.document'));await frame();assert(shell===document.querySelector('header'),'tile reloaded shell');el('.service-name').click();await wait(()=>location.pathname==='/'&&el('.note-row'));await frame();el('.note-row .tag').click();await wait(()=>location.search.includes('tag=ideas'));`)
+					b.Run(`await wait(()=>location.pathname==='/note'&&document.querySelector('.document'));await frame();assert(shell===document.querySelector('header'),'tile reloaded shell');el('.service-name').click();await wait(()=>location.pathname==='/'&&document.querySelector('.note-row'));await frame();el('.note-row .tag').click();await wait(()=>location.search.includes('tag=ideas'));`)
 				case ".tag-card":
 					b.Run(`await wait(()=>location.pathname==='/'&&location.search.includes('tag=ideas'));`)
 				case ".notebook-card":
-					b.Run(`await wait(()=>location.pathname==='/'&&el('.note-row'));assert(shell===document.querySelector('header'),'notebook tile reloaded shell');history.back();await wait(()=>location.pathname==='/notebooks');history.forward();await wait(()=>location.pathname==='/'&&el('.note-row'));`)
+					b.Run(`await wait(()=>location.pathname==='/'&&document.querySelector('.note-row'));assert(shell===document.querySelector('header'),'notebook tile reloaded shell');history.back();await wait(()=>location.pathname==='/notebooks');history.forward();await wait(()=>location.pathname==='/'&&document.querySelector('.note-row'));`)
 				}
 			}
 			b.Navigate("https://notes.example.test/?notebook=book-two")
@@ -294,7 +301,7 @@ assert(document.documentElement.scrollWidth<=innerWidth+1,'horizontal overflow')
 	b.Run(`
 window.confirm=()=>true;
 el('.service-name').click();
-await wait(()=>location.pathname==='/'&&el('.note-row'));
+await wait(()=>location.pathname==='/'&&document.querySelector('.note-row'));
 el('.note-row h2 a').click();
 await wait(()=>location.pathname==='/note');
 el('.page-heading a').click();
@@ -341,52 +348,23 @@ await new Promise(r=>setTimeout(r,100));
 assert(location.href===editorURL&&el('[name=content]').value==='Race draft','obsolete history response overwrote newer state');
 `)
 	}
-	// Native explicit saves start a new document. Its GET editor URL and history
-	// position must still work with the earlier HTMX entries and native guard.
-	loader := func() string {
-		var tree struct {
-			FrameTree struct {
-				Frame struct {
-					LoaderID string `json:"loaderId"`
-				} `json:"frame"`
-			} `json:"frameTree"`
-		}
-		check(json.Unmarshal(b.Call("Page.getFrameTree", nil), &tree))
-		return tree.FrameTree.Frame.LoaderID
-	}
-	previousLoader := loader()
-	// Do not await a JavaScript promise in the document being replaced.
-	b.Call("Runtime.evaluate", map[string]any{"expression": `document.getElementById('editor').requestSubmit()`, "userGesture": true})
-	commitDeadline := time.Now().Add(5 * time.Second)
-	for loader() == previousLoader && time.Now().Before(commitDeadline) {
-		time.Sleep(10 * time.Millisecond)
-	}
-	if loader() == previousLoader {
-		t.Fatal("native save did not load a new document")
-	}
+	// Explicit saves retain the editor, then history still protects later drafts.
 	b.Run(`
-await wait(()=>document.readyState==='complete'&&typeof window.editorURL==='undefined'&&document.querySelector('#editor'));
-assert(location.pathname==='/edit','save left an unreloadable POST history URL');
-window.savedURL=location.href;
 window.savedShell=document.querySelector('header');
-el('[name=content]').value='After native save';
+el('#editor').requestSubmit();
+await wait(()=>el('#save-feedback').textContent.includes('Saved.'));
+assert(location.pathname==='/edit','save left an unreloadable POST URL');
+assert(savedShell===document.querySelector('header'),'save reloaded the shell');
+window.savedURL=location.href;
+el('[name=content]').value='After save';
 el('[name=content]').dispatchEvent(new Event('input',{bubbles:true}));
-`)
-	dialogs := b.DialogCount()
-	b.Run(`
+window.confirm=()=>{window.savedBackBlocked=true;return false};
 history.back();
+await wait(()=>window.savedBackBlocked);
+await wait(()=>location.href===savedURL);
+assert(savedShell===document.querySelector('header')&&el('[name=content]').value==='After save','post-save Back cancellation changed draft or entry');
 `)
-	deadline := time.Now().Add(5 * time.Second)
-	for b.DialogCount() == dialogs && time.Now().Before(deadline) {
-		time.Sleep(10 * time.Millisecond)
-	}
-	if b.DialogCount() == dialogs {
-		t.Fatal("native Back did not protect the post-save draft")
-	}
-	b.Run(`
-await frame();
-assert(location.href===savedURL&&savedShell===document.querySelector('header')&&el('[name=content]').value==='After native save','native-save Back cancellation changed draft or entry');
-`)
+
 	b.AssertNoErrors()
 	if previews.Load() < 2 {
 		t.Fatal("editor preview did not run after repeated swaps")
