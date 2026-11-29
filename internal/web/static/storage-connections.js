@@ -51,7 +51,7 @@
     const form = event.detail.elt.closest("[data-connection-form]");
     if (!form) return;
     const feedback = form.querySelector("#connection-feedback");
-    feedback.textContent = "Connection could not be saved. Your entries are still here; check your connection and retry.";
+    feedback.textContent = notesText("connectionSaveFailed");
     feedback.focus();
     feedback.scrollIntoView({ block: "nearest" });
   });
@@ -88,8 +88,8 @@
       const bucket = bucketField.value.trim() || 'bucket';
       const prefix = form.querySelector('[name=prefix]').value.trim().replace(/^\/+|\/+$/g, '');
       const userPrefix = option.dataset.userIdPrefix === 'true' ? output.dataset.owner + '/' : '';
-      const suffix = option.dataset.shared === 'true' && !userPrefix ? ' Other users mapping this location access the same objects.' : '';
-      output.textContent = 'Storage path: s3://' + bucket + '/' + userPrefix + (prefix ? prefix + '/' : '') + suffix;
+      const suffix = option.dataset.shared === 'true' && !userPrefix ? ' ' + notesText("sharedPath") : '';
+      output.textContent = notesText("storagePath", {path: 's3://' + bucket + '/' + userPrefix + (prefix ? prefix + '/' : '')}) + suffix;
     });
   }
   document.addEventListener('DOMContentLoaded', refresh);

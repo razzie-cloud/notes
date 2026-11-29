@@ -23,7 +23,7 @@
   rememberPosition();
   function discardDraft() {
     if (state?.busy) return false;
-    return !state?.dirty || window.confirm("Discard your unsaved note changes?");
+    return !state?.dirty || window.confirm(notesText("discardDraft"));
   }
   function revision() { return state?.dirty || state?.busy ? state.revision : null; }
   function stopPreview() {
@@ -51,7 +51,8 @@
   }
 
   const byID = id => document.getElementById(id);
-  const fileSize = bytes => bytes < 1024 ? `${bytes} B` : bytes < 1048576 ? `${(bytes / 1024).toFixed(1)} KB` : `${(bytes / 1048576).toFixed(1)} MB`;
+  const decimal = new Intl.NumberFormat(document.documentElement.lang, {minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: false});
+  const fileSize = bytes => bytes < 1024 ? `${bytes} B` : bytes < 1048576 ? `${decimal.format(bytes / 1024)} KB` : `${decimal.format(bytes / 1048576)} MB`;
   function fileIcon() { return byID("attachment-icon").content.firstElementChild.cloneNode(true); }
   function feedback(message, warning = true) {
     const notice = document.createElement("div");
@@ -67,15 +68,16 @@
     for (const item of active.files) {
       const row = document.createElement("li");
       row.className = "attachment-row";
-      row.innerHTML = '<div class="file-copy"><p></p><small></small></div><span class="badge file-state"></span><button type="button" class="text-button">Remove</button>';
+      row.innerHTML = '<div class="file-copy"><p></p><small></small></div><span class="badge file-state"></span><button type="button" class="text-button"></button>';
       row.prepend(fileIcon());
       row.querySelector("p").textContent = item.file.name;
       row.querySelector("small").textContent = fileSize(item.file.size);
       const badge = row.querySelector(".file-state");
-      badge.textContent = item.result ? "Uploaded" : item.status;
+      badge.textContent = notesText(item.result ? "uploaded" : item.status);
       badge.classList.add(item.result ? "green" : "amber");
       const remove = row.querySelector("button");
-      remove.setAttribute("aria-label", `Remove ${item.file.name}`);
+      remove.textContent = notesText("remove");
+      remove.setAttribute("aria-label", notesText("removeFile", {name: item.file.name}));
       remove.hidden = !!item.result;
       remove.disabled = !!active.busy;
       remove.addEventListener("click", () => {
@@ -86,22 +88,23 @@
         renderFiles(active);
         const buttons = [...byID("pending-list").querySelectorAll("button:not([hidden])")];
         (buttons[Math.min(index, buttons.length - 1)] || byID("add-files")).focus();
-        byID("queue-announcement").textContent = `${item.file.name} removed from pending uploads.`;
+        byID("queue-announcement").textContent = notesText("removedPending", {name: item.file.name});
       });
       byID("pending-list").append(row);
     }
     byID("pending-section").hidden = active.files.length === 0;
     byID("pending-count").textContent = active.files.length;
-    byID("queue-title").textContent = active.files.some(item => item.result) ? "Upload list" : "Pending upload";
-    byID("pending-size").textContent = `${fileSize(active.files.reduce((sum, item) => sum + item.file.size, 0))} total`;
+    byID("queue-title").textContent = active.files.some(item => item.result) ? notesText("uploadList") : notesText("pendingUpload");
+    byID("pending-size").textContent = notesText("totalSize", {size: fileSize(active.files.reduce((sum, item) => sum + item.file.size, 0))});
     const attached = byID("saved-list").children.length;
     byID("saved-count").textContent = attached;
     byID("saved-section").hidden = attached === 0;
     byID("empty-attachments").hidden = attached > 0 || active.files.length > 0;
-    byID("save-note").textContent = active.busy === "save" ? "Saving…" : active.editor.elements.etag.value === "*" ? "Create note" : "Save changes";
+    byID("save-note").textContent = active.busy === "save" ? notesText("saving") : active.editor.elements.etag.value === "*" ? notesText("createNote") : notesText("saveChanges");
+    const pending = active.files.filter(item => !item.result).length;
     if (!active.busy) byID("draft-status").textContent = active.files.length
-      ? `Unsaved changes · ${active.files.filter(item => !item.result).length} files pending`
-      : active.noteDirty ? "Unsaved changes" : "Explicit save · Markdown stays portable.";
+      ? notesText(pending === 1 ? "unsavedFile" : "unsavedFiles", {count: pending})
+      : active.noteDirty ? notesText("unsavedChanges") : notesText("explicitSave");
   }
   function busy(active, kind) {
     active.busy = kind;
@@ -119,11 +122,11 @@
     return url.href;
   }
   function requestError(status, upload = false) {
-    if (status === 401) return "Your session could not be verified. Sign in in another tab, then retry. Your draft and files are still here.";
-    if (status === 403) return "This notebook or its connection is read-only, or access is no longer available. Your draft and files are still here.";
-    if (status === 412) return upload ? "This attachment already exists. Remove it from the pending list or rename the file before adding it again." : "This note changed elsewhere. Your draft and pending files are still here. Open the current note in another tab and compare before saving.";
-    if (status === 413) return upload ? "This attachment exceeds the allowed size." : "This note exceeds the allowed size. Your draft and files are still here.";
-    return upload ? "The attachment could not be uploaded. Your file list is still here." : "The save could not be completed. Your draft and files are still here.";
+    if (status === 401) return notesText("sessionDraftUnverified");
+    if (status === 403) return notesText("accessUnavailable");
+    if (status === 412) return upload ? notesText("attachmentExists") : notesText("remoteChange");
+    if (status === 413) return upload ? notesText("attachmentTooLarge") : notesText("noteTooLarge");
+    return upload ? notesText("uploadFailed") : notesText("saveFailed");
   }
   async function saveNote(active) {
     const data = new URLSearchParams(new FormData(active.editor));
@@ -141,10 +144,10 @@
     history.replaceState(history.state, "", url);
     currentURL = location.href;
     rendered = { position, url: currentURL };
-    document.querySelector(".page-heading h1").textContent = "Edit note";
-    document.querySelector('nav[aria-label="breadcrumb"] li:last-child').textContent = "Edit note";
+    document.querySelector(".page-heading h1").textContent = notesText("editNote");
+    document.querySelector('nav[aria-label="breadcrumb"] li:last-child').textContent = notesText("editNote");
     const title = active.editor.elements.title.value.trim();
-    document.title = (title ? title + " · " : "") + "Notes · Razzie Cloud";
+    document.title = title ? notesText("noteTitle", {title}) : notesText("appTitle");
   }
   function uploadFile(active, item, progress) {
     return new Promise((resolve, reject) => {
@@ -163,7 +166,7 @@
         if (xhr.status >= 200 && xhr.status < 300 && xhr.responseURL === url && xhr.response?.key === key && xhr.response?.etag) resolve(xhr.response);
         else reject(new Error(requestError(xhr.status, true)));
       });
-      for (const event of ["error", "timeout", "abort"]) xhr.addEventListener(event, () => reject(new Error("Upload interrupted. Your file list is still here. Retrying never overwrites existing attachments.")));
+      for (const event of ["error", "timeout", "abort"]) xhr.addEventListener(event, () => reject(new Error(notesText("uploadInterrupted"))));
       xhr.send(item.file);
     });
   }
@@ -189,8 +192,8 @@
     const remove = document.createElement("button");
     remove.type = "submit";
     remove.className = "text-button";
-    remove.textContent = "Remove";
-    remove.setAttribute("aria-label", `Remove ${item.file.name}`);
+    remove.textContent = notesText("remove");
+    remove.setAttribute("aria-label", notesText("removeFile", {name: item.file.name}));
     form.append(remove);
     row.append(fileIcon(), copy, form);
     byID("saved-list").append(row);
@@ -202,7 +205,7 @@
     const saving = saveNote(active);
     busy(active, "save");
     byID("save-feedback").replaceChildren();
-    byID("draft-status").textContent = "Saving note…";
+    byID("draft-status").textContent = notesText("savingNote");
     let current;
     let saved = false;
     try {
@@ -212,12 +215,12 @@
       const total = remaining.reduce((sum, item) => sum + Math.max(1, item.file.size), 0);
       let completed = 0;
       byID("upload-progress").hidden = remaining.length === 0;
-      byID("draft-status").textContent = remaining.length ? "Uploading attachments…" : "Finishing save…";
+      byID("draft-status").textContent = remaining.length ? notesText("uploadingAttachments") : notesText("finishingSave");
       for (const [index, item] of remaining.entries()) {
         current = item;
-        item.status = "Uploading";
+        item.status = "uploading";
         renderFiles(active);
-        byID("upload-label").textContent = `Uploading ${index + 1} of ${remaining.length}`;
+        byID("upload-label").textContent = notesText("uploadingPosition", {position: index + 1, count: remaining.length});
         byID("upload-detail").textContent = item.file.name;
         const progress = loaded => {
           if (state !== active) return;
@@ -236,14 +239,14 @@
       for (const image of byID("markdown-preview").querySelectorAll("img")) image.src = image.src;
       active.files = [];
       active.dirty = false;
-      feedback("Saved. Your note and attachments are up to date.", false);
+      feedback(notesText("saved"), false);
     } catch (error) {
       if (state !== active) return;
-      if (current && !current.result) current.status = "Retry needed";
+      if (current && !current.result) current.status = "retry";
       active.dirty = true;
       active.noteDirty ||= !saved;
       const message = error instanceof TypeError ? requestError(0) : error.message;
-      feedback(saved ? `The note was saved, but an attachment upload failed. ${message} Files marked Uploaded will be kept; Save retries the remaining files.` : message);
+      feedback(saved ? notesText("partialSave", {message}) : message);
     } finally {
       if (state === active) {
         active.xhr = null;
@@ -258,7 +261,7 @@
     const data = new URLSearchParams(new FormData(form));
     active.operation = new AbortController();
     busy(active, "remove");
-    byID("draft-status").textContent = "Removing attachment…";
+    byID("draft-status").textContent = notesText("removing");
     let focus;
     try {
       const response = await fetch(form.action, { method: "POST", body: data, headers: { Accept: "application/json" }, redirect: "error", signal: AbortSignal.any([active.operation.signal, AbortSignal.timeout(65000)]) });
@@ -270,9 +273,9 @@
       row.remove();
       const buttons = [...byID("saved-list").querySelectorAll("button")];
       focus = buttons[Math.min(index, buttons.length - 1)] || byID("add-files");
-      byID("queue-announcement").textContent = `${name} removed from attached files.`;
+      byID("queue-announcement").textContent = notesText("removedAttached", {name});
     } catch {
-      if (state === active) feedback("The attachment could not be removed. Your draft, attached file and pending files are still here. Try Remove again.");
+      if (state === active) feedback(notesText("removeFailed"));
     } finally {
       if (state === active) { active.operation = null; busy(active, false); focus?.focus(); }
     }
@@ -294,16 +297,16 @@
     const rejected = [];
     let added = 0;
     for (const file of event.target.files) {
-      if (!file.name || file.name === "." || file.name === ".." || /[/\\\p{Cc}]/u.test(file.name)) rejected.push(`${file.name}: invalid filename`);
-      else if (limit > 0 && file.size > limit) rejected.push(`${file.name}: exceeds ${fileSize(limit)}`);
-      else if (names.has(file.name)) rejected.push(`${file.name}: already attached or queued`);
-      else { state.files.push({ file, status: "Pending" }); names.add(file.name); added++; }
+      if (!file.name || file.name === "." || file.name === ".." || /[/\\\p{Cc}]/u.test(file.name)) rejected.push(notesText("invalidFilename", {name: file.name}));
+      else if (limit > 0 && file.size > limit) rejected.push(notesText("fileTooLarge", {name: file.name, size: fileSize(limit)}));
+      else if (names.has(file.name)) rejected.push(notesText("fileAlreadyQueued", {name: file.name}));
+      else { state.files.push({ file, status: "pending" }); names.add(file.name); added++; }
     }
     event.target.value = "";
     if (added) { state.dirty = true; state.revision++; }
     byID("file-warning").textContent = rejected.join(". ");
     byID("file-warning").hidden = rejected.length === 0;
-    byID("queue-announcement").textContent = `${added} ${added === 1 ? "file" : "files"} added. ${state.files.length} in the upload list.`;
+    byID("queue-announcement").textContent = notesText(added === 1 ? "fileAdded" : "filesAdded", {added, count: state.files.length});
     renderFiles(state);
   });
   function navigationError(message, destination = location.href) {
@@ -315,7 +318,7 @@
     const reload = document.createElement("a");
     const url = new URL(destination, location.href);
     reload.href = url.origin === location.origin ? url.href : location.href;
-    reload.textContent = "Reload page";
+    reload.textContent = notesText("reload");
     status.append(reload);
     status.scrollIntoView({ block: "nearest" });
   }
@@ -324,7 +327,7 @@
     state.dirty = true;
     state.noteDirty = true;
     state.revision++;
-    document.getElementById("draft-status").textContent = "Unsaved changes";
+    document.getElementById("draft-status").textContent = notesText("unsavedChanges");
     if (event.target.name !== "content") return;
     stopPreview();
     const active = state;
@@ -339,15 +342,15 @@
           method: "POST", signal: pending.signal,
           body: new URLSearchParams({ content: active.editor.elements.content.value, key: active.editor.elements.key.value })
         });
-        if (!response.ok) throw new Error("Preview unavailable");
+        if (!response.ok) throw new Error(notesText("previewUnavailable"));
         const html = await response.text();
         if (state === active && active.pending === pending) {
           preview.innerHTML = html;
           htmx.process(preview);
-          status.textContent = "Live preview";
+          status.textContent = notesText("livePreview");
         }
       } catch (error) {
-        if (error.name !== "AbortError" && state === active && active.pending === pending) status.textContent = "Preview unavailable · draft kept";
+        if (error.name !== "AbortError" && state === active && active.pending === pending) status.textContent = notesText("previewDraftKept");
       }
     }, 350);
   });
@@ -381,8 +384,8 @@
       event.detail.shouldSwap = false;
       event.detail.isError = false;
       navigationError(event.detail.xhr.status === 401
-        ? "Your session could not be verified. Your current page and any draft are still here."
-        : "This page could not be opened. Your current page and any draft are still here.", event.detail.xhr.responseURL);
+        ? notesText("sessionUnverified")
+        : notesText("pageUnavailable"), event.detail.xhr.responseURL);
       return;
     }
     // A draft can change while the navigation request is in flight.
@@ -414,10 +417,10 @@
   });
   document.addEventListener("htmx:sendError", event => {
     if (event.detail.target?.id !== "app-layout") return;
-    navigationError("Navigation failed or sign-in is required. Your current page and any draft are still here.", event.detail.pathInfo?.finalRequestPath);
+    navigationError(notesText("navigationFailed"), event.detail.pathInfo?.finalRequestPath);
   });
   document.addEventListener("htmx:timeout", event => {
-    if (event.detail.target?.id === "app-layout") navigationError("Navigation timed out. Your current page and any draft are still here.");
+    if (event.detail.target?.id === "app-layout") navigationError(notesText("navigationTimedOut"));
   });
   document.addEventListener("htmx:pushedIntoHistory", () => {
     position++;
@@ -477,7 +480,7 @@
       if (xhr.status >= 400) {
         load.stopImmediatePropagation();
         if (consent) restorePosition(consent.previous);
-        navigationError("This page could not be restored. Your current page and any draft are still here.");
+        navigationError(notesText("restoreFailed"));
       } else if (consent && revision() !== consent.revision && !discardDraft()) {
         load.stopImmediatePropagation();
         restorePosition(consent.previous);
@@ -487,7 +490,7 @@
       if (pendingHistory !== xhr) return;
       pendingHistory = null;
       if (consent) restorePosition(consent.previous);
-      navigationError("Navigation failed or sign-in is required. Your current page and any draft are still here.");
+      navigationError(notesText("navigationFailed"));
     });
   });
   document.addEventListener("htmx:historyRestore", () => {

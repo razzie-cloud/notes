@@ -17,8 +17,8 @@
     const feedback = document.getElementById(target === content ? "attachment-list-feedback" : "attachment-delete-feedback");
     if (!feedback) return;
     feedback.textContent = target === content
-      ? "The confirmation could not be loaded. Your files were kept. Try again."
-      : "Deletion could not be confirmed. Refresh the list to check the file before trying again.";
+      ? notesText("attachmentConfirmationFailed")
+      : notesText("attachmentDeletionUnconfirmed");
     feedback.focus();
   }
   document.addEventListener("htmx:beforeRequest", event => {
@@ -56,7 +56,7 @@
     const destination = new URL(event.detail.value, location.href);
     if (!document.getElementById("attachment-browser") || document.getElementById("main")?.dataset.notebook !== destination.searchParams.get("notebook")) return;
     const feedback = document.getElementById("attachment-list-feedback");
-    if (feedback) feedback.textContent = "Attachment deleted. Refreshing the list…";
+    if (feedback) feedback.textContent = notesText("attachmentDeleted");
     // A mutation refreshes the existing history entry, retaining category/search.
     htmx.ajax("GET", location.href, {target:"#app-layout", select:"#app-layout", swap:"outerHTML"});
   });

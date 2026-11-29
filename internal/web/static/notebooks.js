@@ -11,8 +11,8 @@
     if (!connection) return;
     const help = document.getElementById("notebook-access-help");
     help.textContent = connection.selectedOptions[0]?.dataset.readOnly === "true"
-      ? "This connection is read-only. The notebook stays read-only even when this switch is off."
-      : "A read-only connection always takes precedence.";
+      ? notesText("inheritsReadOnly")
+      : notesText("connectionTakesPrecedence");
   }
   document.addEventListener("change", event => {
     if (event.target.id === "notebook-connection") configureConnectionPolicy();
@@ -65,13 +65,13 @@
     const defaultForm = event.detail.elt.closest(".default-form");
     if (defaultForm) {
       const feedback = document.getElementById("default-feedback");
-      feedback.textContent = "The default change could not be confirmed. Reload the page to check it, or try again.";
+      feedback.textContent = notesText("defaultUnconfirmed");
       feedback.focus();
       feedback.scrollIntoView({ block: "nearest" });
     }
     if (!form) return;
     const feedback = form.querySelector("#notebook-feedback");
-    feedback.textContent = "Notebook could not be saved. Your entries are still here; check your connection and retry.";
+    feedback.textContent = notesText("notebookSaveFailed");
     feedback.focus();
     feedback.scrollIntoView({ block: "nearest" });
   });

@@ -41,7 +41,7 @@ type App struct {
 }
 
 func New(c config.Config, e *index.Engine) (*App, error) {
-	t, err := template.New("page").Funcs(template.FuncMap{"query": url.QueryEscape, "base": path.Base, "attachmentSize": attachmentSize, "attachmentURL": func(book, key string) string {
+	t, err := template.New("page").Funcs(template.FuncMap{"query": url.QueryEscape, "base": path.Base, "attachmentSize": attachmentSize, "browserMessages": web.BrowserMessagesJSON, "notebookAction": notebookAction, "attachmentURL": func(book, key string) string {
 		return (&url.URL{Path: "/v1/attachments/" + key, RawQuery: "notebook=" + url.QueryEscape(book)}).String()
 	}, "noteURL": func(book, key string) string {
 		return (&url.URL{Path: "/v1/notes/" + key, RawQuery: "notebook=" + url.QueryEscape(book)}).String()
@@ -144,19 +144,20 @@ func (a *App) Handler() http.Handler {
 			w.WriteHeader(200)
 			return
 		}
+		r = withLanguage(r)
 		if err := a.identityVerifier.Verify(r, false); err != nil {
-			http.Error(w, "Verified gateway identity required", 401)
+			localizedError(w, r, "Verified gateway identity required", 401)
 			return
 		}
 		values := r.Header.Values("X-Auth-Request-User")
 		if len(values) != 1 || !storage.Owner(values[0]) {
-			http.Error(w, "Verified user required", 401)
+			localizedError(w, r, "Verified user required", 401)
 			return
 		}
 		if r.Method != "GET" && r.Method != "HEAD" {
 			origin := r.Header.Get("Origin")
 			if origin != "" && origin != a.Config.Origin || r.Header.Get("Sec-Fetch-Site") == "cross-site" || origin == "" && r.Header.Get("Cookie") != "" {
-				http.Error(w, "Same-origin request required", 403)
+				localizedError(w, r, "Same-origin request required", 403)
 				return
 			}
 		}
@@ -221,7 +222,7 @@ func (a *App) fail(w http.ResponseWriter, r *http.Request, err error) {
 		a.logFailure(w, r, err)
 	}
 	if !a.attachmentBrowserError(w, r, msg, status) && !a.defaultNotebookError(w, r, msg, status) && !a.connectionError(w, r, msg, status) && !a.notebookError(w, r, msg, status) {
-		http.Error(w, msg, status)
+		localizedError(w, r, msg, status)
 	}
 }
 func (a *App) logFailure(w http.ResponseWriter, r *http.Request, err error) {
@@ -533,6 +534,7 @@ func (a *App) rebuild(w http.ResponseWriter, r *http.Request) {
 }
 
 type View struct {
+	web.Language
 	AccountURL                                             string
 	LandingOrigin                                          string
 	Notes                                                  []Note
@@ -587,7 +589,7 @@ func (a *App) render(w http.ResponseWriter, r *http.Request, v View, status int)
 	v.MaxAttachmentBytes = a.Config.MaxAttachmentBytes
 	v.DefaultSaved = r.Context().Value(defaultNotebookSavedKey{}) == true
 	if v.User == "" {
-		v.User = "Your account"
+		v.User = requestLanguage(r).T("Your account")
 	}
 	if v.Editing && !v.Metadata {
 		editorFields(&v)
@@ -641,11 +643,7 @@ func (a *App) render(w http.ResponseWriter, r *http.Request, v View, status int)
 			}
 		}
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(status)
-	if e := a.templates.ExecuteTemplate(w, "page", v); e != nil {
-		slog.Warn("Template failed", "event", "notes.render_failed")
-	}
+	a.renderHTML(w, r, "page", v, status)
 }
 func (a *App) home(w http.ResponseWriter, r *http.Request) {
 	n, e := a.notes(r)
@@ -706,12 +704,12 @@ func (a *App) save(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err := index.Parse(key, []byte(v.Content)); err != nil {
-		v.Message = err.Error()
+		v.Message = noteValidationMessage(err)
 		a.saveResponse(w, r, v, 422)
 		return
 	}
 	if v.ETag != "*" && !validETag(v.ETag) {
-		http.Error(w, "Current ETag required", 428)
+		localizedError(w, r, "Current ETag required", 428)
 		return
 	}
 	m, e := a.put(r.Context(), key, []byte(v.Content), v.ETag, "text/markdown; charset=utf-8")
@@ -744,12 +742,14 @@ func (a *App) save(w http.ResponseWriter, r *http.Request) {
 
 // JSON saves keep the live editor and selected files in the browser.
 func (a *App) saveResponse(w http.ResponseWriter, r *http.Request, v View, status int) {
+	w.Header().Add("Vary", "Accept")
 	if r.Header.Get("Accept") != "application/json" {
 		a.render(w, r, v, status)
 		return
 	}
 	if status >= 400 {
-		jsonResponse(w, status, map[string]string{"message": v.Message})
+		languageHeaders(w, requestLanguage(r))
+		jsonResponse(w, status, map[string]string{"message": requestLanguage(r).T(v.Message)})
 		return
 	}
 	front, _ := splitFrontMatter(v.Content)
@@ -758,7 +758,7 @@ func (a *App) saveResponse(w http.ResponseWriter, r *http.Request, v View, statu
 func (a *App) deleteForm(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, 4096)
 	if r.ParseForm() != nil {
-		http.Error(w, "Invalid form", 400)
+		localizedError(w, r, "Invalid form", 400)
 		return
 	}
 	key := a.Engine.Prefix + owner(r) + "/notes/" + r.PostForm.Get("key")
@@ -768,7 +768,7 @@ func (a *App) deleteForm(w http.ResponseWriter, r *http.Request) {
 	}
 	etag := r.PostForm.Get("etag")
 	if !validETag(etag) {
-		http.Error(w, "Current ETag required", 428)
+		localizedError(w, r, "Current ETag required", 428)
 		return
 	}
 	if e := a.delete(r.Context(), key, etag); e != nil {
@@ -786,7 +786,7 @@ func (a *App) upload(w http.ResponseWriter, r *http.Request) {
 	defer r.MultipartForm.RemoveAll()
 	file, header, e := r.FormFile("file")
 	if e != nil {
-		http.Error(w, "Select an attachment", 400)
+		localizedError(w, r, "Select an attachment", 400)
 		return
 	}
 	defer file.Close()

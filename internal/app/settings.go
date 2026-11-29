@@ -31,7 +31,7 @@ func (a *App) notebook(fn func(*App, http.ResponseWriter, *http.Request)) http.H
 					}
 					a.render(w, r, View{StorageNeeded: true, Connections: connections}, 200)
 				} else {
-					http.Error(w, "Add a notebook at /notebooks first", 409)
+					localizedError(w, r, "Add a notebook at /notebooks first", 409)
 				}
 				return
 			}
@@ -125,11 +125,7 @@ func (a *App) defaultNotebookError(w http.ResponseWriter, r *http.Request, messa
 	w.Header().Set("HX-Retarget", "#default-feedback")
 	w.Header().Del("HX-Reselect")
 	w.Header().Set("HX-Reswap", "innerHTML")
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(status)
-	if err := a.templates.ExecuteTemplate(w, "notebook-error", View{Message: message}); err != nil {
-		slog.Warn("Template failed", "event", "notes.render_failed")
-	}
+	a.renderHTML(w, r, "notebook-error", View{Message: message}, status)
 	return true
 }
 func (a *App) storagePage(w http.ResponseWriter, r *http.Request) {
@@ -173,10 +169,7 @@ func (a *App) renderStorage(w http.ResponseWriter, r *http.Request, v View, book
 	v.Admin = store.IsAdmin(r.Context())
 	if r.Header.Get("HX-Request") == "true" && r.Header.Get("HX-Target") == "connection-dialog-content" {
 		v.ConnectionDialog = true
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		if err := a.templates.ExecuteTemplate(w, "connection-dialog", v); err != nil {
-			slog.Warn("Template failed", "event", "notes.render_failed")
-		}
+		a.renderHTML(w, r, "connection-dialog", v, http.StatusOK)
 		return
 	}
 	child := &App{identityVerifier: a.identityVerifier, Config: a.Config, Engine: a.Engine, Repo: a.Repo, templates: a.templates, Notebooks: books}
@@ -185,7 +178,7 @@ func (a *App) renderStorage(w http.ResponseWriter, r *http.Request, v View, book
 func form(w http.ResponseWriter, r *http.Request) bool {
 	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
 	if r.ParseForm() != nil {
-		http.Error(w, "Invalid settings form", 400)
+		localizedError(w, r, "Invalid settings form", 400)
 		return false
 	}
 	return true
@@ -275,17 +268,13 @@ func (a *App) connectionError(w http.ResponseWriter, r *http.Request, message st
 		target = "connection-list-feedback"
 	}
 	w.Header().Set("HX-Retarget", "#"+target)
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(status)
-	if err := a.templates.ExecuteTemplate(w, "connection-error", View{Message: message}); err != nil {
-		slog.Warn("Template failed", "event", "notes.render_failed")
-	}
+	a.renderHTML(w, r, "connection-error", View{Message: message}, status)
 	return true
 }
 
 func (a *App) connectionValidation(w http.ResponseWriter, r *http.Request, message string) {
 	if !a.connectionError(w, r, message, http.StatusUnprocessableEntity) {
-		http.Error(w, message, http.StatusUnprocessableEntity)
+		localizedError(w, r, message, http.StatusUnprocessableEntity)
 	}
 }
 
@@ -400,7 +389,7 @@ func (a *App) removeNotebook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !checked(r, "confirm") {
-		http.Error(w, "Confirm removal of this mapping", 422)
+		localizedError(w, r, "Confirm removal of this mapping", 422)
 		return
 	}
 	if e := a.Repo.RemoveNotebook(r.Context(), owner(r), r.PathValue("id"), revision(r)); e != nil {
@@ -423,7 +412,7 @@ func (a *App) removeConnection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !checked(r, "confirm") {
-		http.Error(w, "Confirm removal of this connection", 422)
+		localizedError(w, r, "Confirm removal of this connection", 422)
 		return
 	}
 	if e := a.Repo.RemoveConnection(r.Context(), owner(r), r.PathValue("id"), revision(r)); e != nil {
@@ -504,10 +493,7 @@ func (a *App) renderNotebooks(w http.ResponseWriter, r *http.Request, v View, bo
 	if r.Header.Get("HX-Request") == "true" && r.Header.Get("HX-Target") == "notebook-dialog-content" && len(v.Connections) > 0 {
 		v.NotebookDialog = true
 		v.OwnerID = owner(r)
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		if err := a.templates.ExecuteTemplate(w, "notebook-dialog", v); err != nil {
-			slog.Warn("Template failed", "event", "notes.render_failed")
-		}
+		a.renderHTML(w, r, "notebook-dialog", v, http.StatusOK)
 		return
 	}
 	child := &App{identityVerifier: a.identityVerifier, Config: a.Config, Engine: a.Engine, Repo: a.Repo, templates: a.templates, Notebooks: books}
@@ -535,16 +521,12 @@ func (a *App) notebookError(w http.ResponseWriter, r *http.Request, message stri
 		target = "notebook-list-feedback"
 	}
 	w.Header().Set("HX-Retarget", "#"+target)
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(status)
-	if err := a.templates.ExecuteTemplate(w, "notebook-error", View{Message: message}); err != nil {
-		slog.Warn("Template failed", "event", "notes.render_failed")
-	}
+	a.renderHTML(w, r, "notebook-error", View{Message: message}, status)
 	return true
 }
 
 func (a *App) notebookValidation(w http.ResponseWriter, r *http.Request, message string) {
 	if !a.notebookError(w, r, message, http.StatusUnprocessableEntity) {
-		http.Error(w, message, http.StatusUnprocessableEntity)
+		localizedError(w, r, message, http.StatusUnprocessableEntity)
 	}
 }

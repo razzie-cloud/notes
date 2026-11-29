@@ -2,7 +2,6 @@ package index
 
 import (
 	"bytes"
-	"errors"
 	"path"
 	"strings"
 	"time"
@@ -19,10 +18,15 @@ type Document struct {
 	Body    string    `yaml:"-"`
 }
 
+// ValidationError identifies safe Markdown validation feedback.
+type ValidationError string
+
+func (e ValidationError) Error() string { return string(e) }
+
 func Parse(key string, b []byte) (Document, error) {
 	d := Document{Tags: []string{}}
 	if !utf8.Valid(b) || bytes.ContainsRune(b, 0) {
-		return d, errors.New("Markdown must be UTF-8 text")
+		return d, ValidationError("Markdown must be UTF-8 text")
 	}
 	text := strings.ReplaceAll(string(b), "\r\n", "\n")
 	if strings.HasPrefix(text, "---\n") {
@@ -33,14 +37,14 @@ func Parse(key string, b []byte) (Document, error) {
 			closing = 4
 		}
 		if end < 0 {
-			return d, errors.New("unterminated front matter")
+			return d, ValidationError("unterminated front matter")
 		}
 		end += 4
 		if end > 64<<10 {
-			return d, errors.New("front matter exceeds limit")
+			return d, ValidationError("front matter exceeds limit")
 		}
 		if e := yaml.Unmarshal([]byte(text[4:end]), &d); e != nil {
-			return d, errors.New("invalid front matter")
+			return d, ValidationError("invalid front matter")
 		}
 		text = text[end+closing:]
 	}
@@ -57,14 +61,14 @@ func Parse(key string, b []byte) (Document, error) {
 		d.Title = strings.TrimSuffix(path.Base(key), ".md")
 	}
 	if len(d.Title) > 1024 || len(d.ID) > 256 || len(d.Tags) > 100 || strings.ContainsRune(d.Title, 0) || strings.ContainsRune(d.ID, 0) {
-		return d, errors.New("note metadata exceeds limits")
+		return d, ValidationError("note metadata exceeds limits")
 	}
 	seen := map[string]bool{}
 	tags := []string{}
 	for _, tag := range d.Tags {
 		tag = strings.TrimSpace(tag)
 		if len(tag) > 128 || strings.ContainsRune(tag, 0) {
-			return d, errors.New("tag exceeds limit")
+			return d, ValidationError("tag exceeds limit")
 		}
 		if tag != "" && !seen[tag] {
 			seen[tag] = true

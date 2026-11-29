@@ -16,6 +16,7 @@ import (
 	"github.com/razzie-cloud/notes/internal/db"
 	"github.com/razzie-cloud/notes/internal/storage"
 	"github.com/razzie-cloud/notes/internal/store"
+	"github.com/razzie-cloud/notes/internal/web"
 )
 
 var errAttachmentParentExists = errors.New("attachment parent exists")
@@ -27,7 +28,7 @@ type BrowserAttachment struct {
 }
 
 func attachmentBrowseView(values url.Values, notebook string) (View, error) {
-	v := View{AttachmentBrowser: true, Title: "Attachments", Query: values.Get("q"), AttachmentCategory: values.Get("category")}
+	v := View{AttachmentBrowser: true, Query: values.Get("q"), AttachmentCategory: values.Get("category")}
 	if v.AttachmentCategory == "" {
 		v.AttachmentCategory = "all"
 	}
@@ -112,8 +113,8 @@ func (a *App) attachmentBrowser(w http.ResponseWriter, r *http.Request) {
 			item.NoteTitle = path.Base(item.NoteKey)
 		}
 		item.Type = strings.TrimPrefix(strings.ToUpper(path.Ext(item.Key)), ".")
-		if item.Type == "" || len(item.Type) > 12 {
-			item.Type = "File"
+		if len(item.Type) > 12 {
+			item.Type = ""
 		}
 		if item.Orphan {
 			checkCtx, stop := context.WithTimeout(ctx, 2*time.Second)
@@ -132,6 +133,7 @@ func (a *App) attachmentBrowser(w http.ResponseWriter, r *http.Request) {
 		}
 		v.BrowseAttachments = append(v.BrowseAttachments, item)
 	}
+	v.Title = requestLanguage(r).T("Attachments")
 	a.render(w, r, v, http.StatusOK)
 }
 
@@ -168,13 +170,10 @@ func (a *App) confirmOrphanRemoval(w http.ResponseWriter, r *http.Request) {
 	if r.Header.Get("HX-Request") == "true" && r.Header.Get("HX-Target") == "attachment-dialog-content" {
 		v.Notebook = a.Notebook
 		v.AttachmentDialog = true
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		if err := a.templates.ExecuteTemplate(w, "attachment-confirmation", v); err != nil {
-			slog.Warn("Template failed", "event", "notes.render_failed")
-		}
+		a.renderHTML(w, r, "attachment-confirmation", v, http.StatusOK)
 		return
 	}
-	v.Title = "Delete orphaned attachment"
+	v.Title = requestLanguage(r).T("Delete orphaned attachment")
 	a.render(w, r, v, http.StatusOK)
 }
 
@@ -262,8 +261,6 @@ func (a *App) attachmentBrowserError(w http.ResponseWriter, r *http.Request, mes
 		target = "attachment-list-feedback"
 	}
 	w.Header().Set("HX-Retarget", "#"+target)
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(status)
 	book := a.Notebook.ID
 	if book == "" {
 		book = r.URL.Query().Get("notebook")
@@ -277,13 +274,11 @@ func (a *App) attachmentBrowserError(w http.ResponseWriter, r *http.Request, mes
 		v, _ = attachmentBrowseView(url.Values{}, book)
 	}
 	v.Message = message
-	if err := a.templates.ExecuteTemplate(w, "attachment-error", v); err != nil {
-		slog.Warn("Template failed", "event", "notes.render_failed")
-	}
+	a.renderHTML(w, r, "attachment-error", v, status)
 	return true
 }
 
-func attachmentSize(size int64) string {
+func attachmentSize(locale web.Language, size int64) string {
 	if size < 1024 {
 		return fmt.Sprintf("%d B", size)
 	}
@@ -291,7 +286,11 @@ func attachmentSize(size int64) string {
 	for _, unit := range []string{"KB", "MB", "GB", "TB"} {
 		n /= 1024
 		if n < 1024 || unit == "TB" {
-			return fmt.Sprintf("%.1f %s", n, unit)
+			number := fmt.Sprintf("%.1f", n)
+			if locale == web.Hungarian {
+				number = strings.Replace(number, ".", ",", 1)
+			}
+			return number + " " + unit
 		}
 	}
 	return ""

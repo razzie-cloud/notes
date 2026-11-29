@@ -336,7 +336,7 @@ input,textarea,select { min-width:0; }
 .notebook-lock { display:flex; flex-shrink:0; }
 .notebook-lock .icon { width:15px; height:15px; }
 .notebook-context { border-top:1px solid var(--notes-rule); padding-top:1.3rem; }
-:root .sidebar nav[aria-label="Current notebook"] a[aria-current="page"] { color:var(--pico-h2-color); background:transparent; text-decoration:underline; }
+:root .sidebar nav[data-current-notebook] a[aria-current="page"] { color:var(--pico-h2-color); background:transparent; text-decoration:underline; }
 .sidebar .current-library { font-weight:650; }
 .section-heading h2 { display:flex; align-items:center; gap:.6rem; }
 .sidebar nav.context-tags { display:flex; flex-wrap:wrap; gap:.4rem .65rem; padding:.6rem .85rem 0; max-height:32rem; overflow-y:auto; }

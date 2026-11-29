@@ -127,7 +127,7 @@ func (a *App) deleteAttachmentForm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !validETag(etag) {
-		http.Error(w, "Current ETag required", 428)
+		localizedError(w, r, "Current ETag required", 428)
 		return
 	}
 	if err := a.delete(r.Context(), full, etag); err != nil {
