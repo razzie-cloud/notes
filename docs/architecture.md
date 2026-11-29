@@ -1,7 +1,7 @@
 # Notes architecture and API
 
-The [plan](plan.md) is implemented with the user's storage correction: Notes takes
-S3 credentials in its UI, following Files, with optional rclone encryption.
+Notes takes S3 credentials in its UI, following Files, with optional rclone
+encryption.
 
 ## Browser navigation
 

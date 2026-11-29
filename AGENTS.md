@@ -2,9 +2,9 @@
 
 - Independent Go service repository, included as the parent's `notes/` submodule.
   Keep source here and deployment coordination in parent/infra.
-- Read `docs/architecture.md` and the user correction in `docs/plan.md`. Storage
-  setup follows Files: personal or admin-managed shared S3 connections, then bucket/prefix notebooks
-  with optional rclone crypt. Notes owns its settings; no Files tables are shared.
+- Read `docs/architecture.md`. Storage setup follows Files with personal or
+  admin-managed shared S3 connections and bucket/prefix notebooks with optional
+  rclone crypt. Notes owns its storage settings and database tables.
 - S3 is authoritative for Markdown/front matter and attachments. PostgreSQL
   connection/notebook/crypt recovery records are durable and need backups. Only
   objects, scans and River jobs are disposable. Do not describe the entire
