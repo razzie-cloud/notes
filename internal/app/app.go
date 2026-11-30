@@ -103,7 +103,6 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("POST /notebooks/{id}/default", a.makeDefaultNotebook)
 	mux.HandleFunc("GET /recovery/{id}", a.recovery)
 
-	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(web.Static)))
 	mux.HandleFunc("GET /v1/notes", a.notebook((*App).list))
 	mux.HandleFunc("GET /v1/notes/{key...}", a.notebook((*App).read))
 	mux.HandleFunc("PUT /v1/notes/{key...}", a.notebook((*App).write))
@@ -142,6 +141,10 @@ func (a *App) Handler() http.Handler {
 				return
 			}
 			w.WriteHeader(200)
+			return
+		}
+		if strings.HasPrefix(r.URL.Path, "/static/") {
+			web.ServeStatic(w, r)
 			return
 		}
 		r = withLanguage(r)

@@ -90,15 +90,16 @@
 
 When ACCESS_GATEWAY_URL / --access-gateway-url is configured, initialize
 internal/gatewayidentity before serving. Require X-Auth-Request-Token on every
-management route, including static assets, and verify its v4.public signature,
-issuer/audience/time, exact method/URI and UUID/name header equality. Cache public
+management route and verify its v4.public signature. The dedicated GET/HEAD
+`/static/*` handler serves public embedded files before identity verification.
+Verify issuer/audience/time, exact method/URI and UUID/name header equality. Cache public
 keys only until expiry; discovery outages must not extend trust. Keep the verifier
 and tests synchronized with the other S3 app's independent copy. Empty gateway URL
 preserves trusted-proxy mode; public Files capabilities and health probes bypass
 identity. Notes admin APIs require `IsAdmin`/`store.IsAdmin`, just like shared
 connection writes: signed admin=true is mandatory; legacy proxy mode grants no
 admin rights.
-Use ordinary /forward_auth on every Notes path; no X-Notes-Admin marker or
+Use ordinary /forward_auth on Notes management paths; no X-Notes-Admin marker or
 path-specific proxy admin policy is needed. Keep notebook ownership checks.
 
 Broker discovery uses BROKER_TOKEN_FILE / --broker-token-file and optional
