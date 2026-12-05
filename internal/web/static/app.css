@@ -99,7 +99,7 @@ input[role="switch"]:checked { --pico-color:var(--pico-primary-inverse); }
 
 /* Notes extends the existing Files mockup shell, controls, and palettes. */
 :root { --notes-rule: var(--pico-muted-border-color); }
-.topbar { max-width: 1680px; margin-inline: auto; }
+.topbar { width: 100%; max-width: 1680px; margin-inline: auto; }
 .workspace { max-width: none; overflow-wrap: anywhere; }
 .page-heading>div { min-width: 0; }
 .page-heading .inline { flex-shrink: 0; }
