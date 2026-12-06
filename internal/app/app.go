@@ -101,6 +101,7 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("POST /notebooks/{id}", a.saveNotebook)
 	mux.HandleFunc("POST /notebooks/{id}/delete", a.removeNotebook)
 	mux.HandleFunc("POST /notebooks/{id}/default", a.makeDefaultNotebook)
+	mux.HandleFunc("POST /pins", a.pinNote)
 	mux.HandleFunc("GET /recovery/{id}", a.recovery)
 
 	mux.HandleFunc("GET /v1/notes", a.notebook((*App).list))
@@ -417,15 +418,17 @@ func (a *App) delete(ctx context.Context, key, etag string) error {
 }
 
 type Note struct {
-	Key             string    `json:"key"`
-	Excerpt         string    `json:"-"`
-	AttachmentCount int       `json:"-"`
-	ID              string    `json:"id"`
-	Title           string    `json:"title"`
-	Tags            []string  `json:"tags"`
-	ETag            string    `json:"etag"`
-	Modified        time.Time `json:"modified"`
-	Error           string    `json:"index_error,omitempty"`
+	Key             string        `json:"key"`
+	Excerpt         string        `json:"-"`
+	Preview         template.HTML `json:"-"`
+	Pinned          bool          `json:"pinned"`
+	AttachmentCount int           `json:"-"`
+	ID              string        `json:"id"`
+	Title           string        `json:"title"`
+	Tags            []string      `json:"tags"`
+	ETag            string        `json:"etag"`
+	Modified        time.Time     `json:"modified"`
+	Error           string        `json:"index_error,omitempty"`
 }
 
 func page(r *http.Request) (int, int, error) {
@@ -457,7 +460,7 @@ func (a *App) notes(r *http.Request) ([]Note, error) {
 	if len(q) > 1024 || len(tag) > 128 {
 		return nil, storage.ErrPath
 	}
-	rows, err := a.Engine.Pool.Query(r.Context(), `SELECT relative_key,stable_id,title,tags,etag,modified,index_error,left(body,240), (SELECT count(*) FROM objects attachment WHERE attachment.scope=objects.scope AND attachment.owner=objects.owner AND attachment.kind='attachments' AND attachment.note_key=objects.relative_key) FROM objects WHERE scope=$1 AND owner=$2 AND kind='notes' AND ($3='' OR search @@ websearch_to_tsquery('simple',$3)) AND ($4='' OR tags @> ARRAY[$4]::text[]) ORDER BY CASE WHEN $3='' THEN 0 ELSE ts_rank(search,websearch_to_tsquery('simple',$3)) END DESC,modified DESC,key LIMIT $5 OFFSET $6`, a.Engine.Scope, owner(r), q, tag, limit, offset)
+	rows, err := a.Engine.Pool.Query(r.Context(), `SELECT relative_key,stable_id,title,tags,etag,modified,index_error,left(body,8192), EXISTS(SELECT 1 FROM pinned_notes p WHERE p.notebook_id=objects.scope AND p.owner=objects.owner AND p.key=objects.relative_key) AS pinned, (SELECT count(*) FROM objects attachment WHERE attachment.scope=objects.scope AND attachment.owner=objects.owner AND attachment.kind='attachments' AND attachment.note_key=objects.relative_key) FROM objects WHERE scope=$1 AND owner=$2 AND kind='notes' AND ($3='' OR search @@ websearch_to_tsquery('simple',$3)) AND ($4='' OR tags @> ARRAY[$4]::text[]) ORDER BY pinned DESC,CASE WHEN $3='' THEN 0 ELSE ts_rank(search,websearch_to_tsquery('simple',$3)) END DESC,modified DESC,key LIMIT $5 OFFSET $6`, a.Engine.Scope, owner(r), q, tag, limit, offset)
 	if err != nil {
 		return nil, err
 	}
@@ -465,9 +468,10 @@ func (a *App) notes(r *http.Request) ([]Note, error) {
 	notes := []Note{}
 	for rows.Next() {
 		var n Note
-		if err = rows.Scan(&n.Key, &n.ID, &n.Title, &n.Tags, &n.ETag, &n.Modified, &n.Error, &n.Excerpt, &n.AttachmentCount); err != nil {
+		if err = rows.Scan(&n.Key, &n.ID, &n.Title, &n.Tags, &n.ETag, &n.Modified, &n.Error, &n.Excerpt, &n.Pinned, &n.AttachmentCount); err != nil {
 			return nil, err
 		}
+		n.Preview = renderMarkdown(n.Excerpt, a.Engine.Scope, n.Key)
 		n.Excerpt = markdownExcerpt(n.Excerpt)
 		notes = append(notes, n)
 	}

@@ -1,5 +1,58 @@
 # Implementation verification
 
+## Notebook cards and pins (2026-12-06)
+
+The notebook library implements the reviewed portrait paper cards in both system
+themes. Cards use the full content column, formatted bounded Markdown previews,
+conditional bottom fades and independent tags/pin controls. Whole-card reader
+links and keyboard focus have gold outlines. The two redundant help boxes were
+removed. Existing notebook defaults, read-only guidance, search, tags, attachment
+counts, pagination, reader/editor navigation and draft protection remain available.
+
+Migration `00009_pinned_notes.sql` adds durable personal, path-bound preferences
+with a notebook/owner composite FK. Pins survive index rebuilds and are removed
+with notebook mappings. They never write Markdown or change object validators or
+modified times, so pinning is also available in read-only notebooks. Notes lists
+sort pins before search ranking or recent updates and apply pagination afterward.
+Search and tag filters still constrain results. Pin/unpin forms use explicit,
+idempotent desired states, retain the filtered library and preserve normal native
+form fallback. The list API includes the additive `pinned` boolean.
+
+Verification used an isolated, volume-free PostgreSQL container on a loopback
+port, random schemas, in-memory S3 and headless Brave/Chromium:
+
+- `gofmt`, `go build ./...` and `go vet ./...` passed. Full tests and the race
+  suite each passed 194 tests across 13 packages, with database integration
+  enabled. Browser tests run separately with their opt-in flag.
+- `TestPinnedNotes` covers persistent/idempotent pin and unpin, search/tag filtering,
+  pinned-first pagination, owner/notebook isolation, foreign-owner FK rejection,
+  read-only connection access, same-origin rejection, invalid/missing paths,
+  index removal/rebuild survival, unpin ordering and notebook-removal cascades.
+- `TestNotebookCardsBrowser` exercises real handlers and PostgreSQL writes at
+  320/390/768/1440/1920 pixels in light/dark (ten layouts): portrait ratios,
+  long/short previews, safe formatted Markdown, clipped-link keyboard exclusion,
+  pin movement, reload persistence, retained focus, failed pin/retry, stable
+  shell/history, whole-card and independent tag targets, search/no results,
+  HTMX reader/library navigation and Back restoration. No unexpected HTTP,
+  browser or CSP errors occurred.
+- Existing notebook-default and navigation browser checks were updated from row
+  borders to independent paper-card geometry and gold focus/hover behavior.
+  The maintained browser regressions also cover sidebar, localized responses,
+  attachments, defaults, navigation/history and editor draft guards.
+- Four production screenshots were captured alongside the mockup screenshots;
+  representative desktop/mobile views were visually inspected in both themes.
+  Whitespace checks passed. The test database and browsers were removed after use.
+
+Screenshots: [light desktop](screenshots/notebook-cards-light-1440.png),
+[dark desktop](screenshots/notebook-cards-dark-1440.png),
+[light mobile](screenshots/notebook-cards-light-390.png), and
+[dark mobile](screenshots/notebook-cards-dark-390.png).
+
+Migration 00009 is additive and runs through the normal startup migrator. Rolling
+it back removes personal pins only, leaving Markdown and notebook settings intact.
+No live SSO/provider acceptance, other browser engines, image build, publication,
+push or deployment ran.
+
 ## Attachment browser (2026-11-23)
 
 Notes implements the reviewed attachment browser at `/attachments`, reached from

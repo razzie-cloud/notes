@@ -127,7 +127,7 @@ await wait(()=>location.search.includes('tag=ideas'));
 assert(el('.context-tags [aria-current=page]').textContent==='#ideas','active hashtag');
 el('.library-tools a').click();
 await wait(()=>!location.search.includes('tag='));
-el('.note-row h2 a').click();
+el('.paper-card h2 a').click();
 await wait(()=>location.pathname==='/note');
 assert(el('.document a').getAttribute('hx-boost')==='true','relative note link not boosted');
 assert(!document.querySelectorAll('.document a')[1].hasAttribute('hx-boost'),'attachment link boosted');
@@ -203,7 +203,7 @@ assert(el('#navigation-status a').textContent==='Reload page','no auth recovery 
 			b.Call("Emulation.setEmulatedMedia", map[string]any{"features": []map[string]string{{"name": "prefers-color-scheme", "value": theme}}})
 			b.Navigate("https://notes.example.test/?notebook=book-one")
 			b.Run(`window.shell=document.querySelector('header');`)
-			for _, tile := range []string{".note-row", ".tag-card", ".notebook-card"} {
+			for _, tile := range []string{".paper-card", ".tag-card", ".notebook-card"} {
 				if tile == ".tag-card" {
 					b.Run(`el('[aria-label="Current notebook"] a[href^="/tags"]').click();await wait(()=>location.pathname==='/tags');`)
 				}
@@ -214,10 +214,10 @@ assert(el('#navigation-status a').textContent==='Reload page','no auth recovery 
 				b.Run(`
 window.tile=el(` + browser.Quote(tile) + `);
 tile.scrollIntoView({block:'center'});await frame();
-if(tile.matches('.note-row')){
+if(tile.matches('.paper-card')){
   const style=getComputedStyle(tile),box=tile.getBoundingClientRect(),list=tile.parentElement.getBoundingClientRect();
   assert(['borderTopLeftRadius','borderTopRightRadius','borderBottomLeftRadius','borderBottomRightRadius'].every(corner=>parseFloat(style[corner])>0),'single note has square corners');
-  assert(box.x===list.x&&box.y===list.y&&box.right===list.right&&box.bottom===list.bottom,'single note border does not own outer outline');
+  assert(Math.abs(box.height/box.width-Math.SQRT2)<.02,'single card paper ratio');
 }
 if(tile.matches('.notebook-card'))await wait(()=>getComputedStyle(tile).borderTopColor===(matchMedia('(prefers-color-scheme: dark)').matches?'rgb(43, 56, 76)':'rgb(227, 232, 238)'));
 const box=tile.getBoundingClientRect();
@@ -239,11 +239,11 @@ const rect=tile.getBoundingClientRect();window.tilePoint={x:rect.right-8,y:rect.
 tile.querySelector('.tile-link').focus();
 assert(document.activeElement===tile.querySelector('.tile-link'),'primary link cannot focus');
 `)
-				b.Run(`await wait(()=>getComputedStyle(tile).borderTopColor===(matchMedia('(prefers-color-scheme: dark)').matches?'rgb(165, 138, 82)':'rgb(158, 187, 181)'));tile.querySelector('.tile-link').blur();if(tile.matches('.notebook-card'))await wait(()=>getComputedStyle(tile).borderTopColor===(matchMedia('(prefers-color-scheme: dark)').matches?'rgb(43, 56, 76)':'rgb(227, 232, 238)'));`)
+				b.Run(`await wait(()=>getComputedStyle(tile).borderTopColor===(tile.matches('.paper-card')?'rgb(213, 171, 82)':(matchMedia('(prefers-color-scheme: dark)').matches?'rgb(165, 138, 82)':'rgb(158, 187, 181)')));tile.querySelector('.tile-link').blur();if(tile.matches('.notebook-card'))await wait(()=>getComputedStyle(tile).borderTopColor===(matchMedia('(prefers-color-scheme: dark)').matches?'rgb(43, 56, 76)':'rgb(227, 232, 238)'));`)
 				var point struct{ X, Y float64 }
 				check(json.Unmarshal(b.Eval(`tilePoint`), &point))
 				b.Call("Input.dispatchMouseEvent", map[string]any{"type": "mouseMoved", "x": point.X, "y": point.Y})
-				b.Run(`await wait(()=>getComputedStyle(tile).borderTopColor===(matchMedia('(prefers-color-scheme: dark)').matches?'rgb(165, 138, 82)':'rgb(158, 187, 181)'));assert(document.documentElement.scrollWidth<=innerWidth+1,'horizontal overflow');`)
+				b.Run(`await wait(()=>getComputedStyle(tile).borderTopColor===(tile.matches('.paper-card')?'rgb(213, 171, 82)':(matchMedia('(prefers-color-scheme: dark)').matches?'rgb(165, 138, 82)':'rgb(158, 187, 181)')));assert(document.documentElement.scrollWidth<=innerWidth+1,'horizontal overflow');`)
 				if width == 390 || width == 1440 {
 					defaultScreenshot(t, b, theme, "tile"+tile, width)
 				}
@@ -251,31 +251,28 @@ assert(document.activeElement===tile.querySelector('.tile-link'),'primary link c
 					b.Call("Input.dispatchMouseEvent", map[string]any{"type": kind, "x": point.X, "y": point.Y, "button": "left", "clickCount": 1})
 				}
 				switch tile {
-				case ".note-row":
-					b.Run(`await wait(()=>location.pathname==='/note'&&document.querySelector('.document'));await frame();assert(shell===document.querySelector('header'),'tile reloaded shell');el('.service-name').click();await wait(()=>location.pathname==='/'&&document.querySelector('.note-row'));await frame();el('.note-row .tag').click();await wait(()=>location.search.includes('tag=ideas'));`)
+				case ".paper-card":
+					b.Run(`await wait(()=>location.pathname==='/note'&&document.querySelector('.document'));await frame();assert(shell===document.querySelector('header'),'tile reloaded shell');el('.service-name').click();await wait(()=>location.pathname==='/'&&document.querySelector('.paper-card'));await frame();el('.paper-card .tag').click();await wait(()=>location.search.includes('tag=ideas'));`)
 				case ".tag-card":
 					b.Run(`await wait(()=>location.pathname==='/'&&location.search.includes('tag=ideas'));`)
 				case ".notebook-card":
-					b.Run(`await wait(()=>location.pathname==='/'&&document.querySelector('.note-row'));assert(shell===document.querySelector('header'),'notebook tile reloaded shell');history.back();await wait(()=>location.pathname==='/notebooks');history.forward();await wait(()=>location.pathname==='/'&&document.querySelector('.note-row'));`)
+					b.Run(`await wait(()=>location.pathname==='/'&&document.querySelector('.paper-card'));assert(shell===document.querySelector('header'),'notebook tile reloaded shell');history.back();await wait(()=>location.pathname==='/notebooks');history.forward();await wait(()=>location.pathname==='/'&&document.querySelector('.paper-card'));`)
 				}
 			}
 			b.Navigate("https://notes.example.test/?notebook=book-two")
-			b.Run(`window.shell=document.querySelector('header');assert(document.querySelectorAll('.note-row').length===3,'multi-note fixture');`)
+			b.Run(`window.shell=document.querySelector('header');assert(document.querySelectorAll('.paper-card').length===3,'multi-note fixture');`)
 			for i, position := range []string{"first", "middle", "last"} {
 				b.Run(`
-window.row=document.querySelectorAll('.note-row')[` + fmt.Sprint(i) + `];row.scrollIntoView({block:'center'});await frame();
+window.row=document.querySelectorAll('.paper-card')[` + fmt.Sprint(i) + `];row.scrollIntoView({block:'center'});await frame();
 const style=getComputedStyle(row),box=row.getBoundingClientRect(),list=row.parentElement.getBoundingClientRect();
-assert((parseFloat(style.borderTopLeftRadius)>0)===row.matches(':first-child')&&(parseFloat(style.borderTopRightRadius)>0)===row.matches(':first-child'),'top corners');
-assert((parseFloat(style.borderBottomLeftRadius)>0)===row.matches(':last-child')&&(parseFloat(style.borderBottomRightRadius)>0)===row.matches(':last-child'),'bottom corners');
-assert(box.x===list.x&&box.right===list.right,'row side borders inset');
-if(row.matches(':first-child'))assert(box.y===list.y,'top border inset');
-if(row.matches(':last-child'))assert(box.bottom===list.bottom,'bottom border inset');
+assert(['borderTopLeftRadius','borderTopRightRadius','borderBottomLeftRadius','borderBottomRightRadius'].every(c=>parseFloat(style[c])>0),'card corners');
+assert(Math.abs(box.height/box.width-Math.SQRT2)<.02,'card paper ratio');
 window.rowPoint={x:box.x+box.width/2,y:box.y+box.height/2};
 `)
 				var point struct{ X, Y float64 }
 				check(json.Unmarshal(b.Eval(`rowPoint`), &point))
 				b.Call("Input.dispatchMouseEvent", map[string]any{"type": "mouseMoved", "x": point.X, "y": point.Y})
-				b.Run(`await wait(()=>['borderTopColor','borderRightColor','borderBottomColor','borderLeftColor'].every(side=>getComputedStyle(row)[side]===(matchMedia('(prefers-color-scheme: dark)').matches?'rgb(165, 138, 82)':'rgb(158, 187, 181)')));assert(getComputedStyle(row).zIndex==='1','neighbor covers hovered border');assert(document.documentElement.scrollWidth<=innerWidth+1,'multi-note overflow');`)
+				b.Run(`await wait(()=>['borderTopColor','borderRightColor','borderBottomColor','borderLeftColor'].every(side=>getComputedStyle(row)[side]==='rgb(213, 171, 82)'));assert(getComputedStyle(row).outlineStyle==='solid','gold hover outline');assert(document.documentElement.scrollWidth<=innerWidth+1,'multi-note overflow');`)
 				if width == 390 || width == 1440 {
 					defaultScreenshot(t, b, theme, "corners-"+position, width)
 				}
@@ -301,8 +298,8 @@ assert(document.documentElement.scrollWidth<=innerWidth+1,'horizontal overflow')
 	b.Run(`
 window.confirm=()=>true;
 el('.service-name').click();
-await wait(()=>location.pathname==='/'&&document.querySelector('.note-row'));
-el('.note-row h2 a').click();
+await wait(()=>location.pathname==='/'&&document.querySelector('.paper-card'));
+el('.paper-card h2 a').click();
 await wait(()=>location.pathname==='/note');
 el('.page-heading a').click();
 await wait(()=>location.pathname==='/edit'&&document.querySelector('#editor'));

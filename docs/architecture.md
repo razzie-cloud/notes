@@ -17,8 +17,30 @@ Note, notebook and tag tiles highlight their borders on hover or keyboard focus.
 Their primary native link extends across the tile, retaining HTMX navigation and
 normal browser link actions. Inline tags and notebook management controls remain
 separate click targets above that link.
-Note rows own the list outline, including the first row's top corners and the
-last row's bottom corners. A single note receives all four rounded corners.
+The notebook library uses portrait paper cards (1:√2), with a responsive grid,
+gold hover/focus outlines and whole-card reader links. The redundant tag/help
+boxes have been removed. Cards render at most the first 8,192 indexed Markdown
+characters through the reader's safe renderer. Long previews fade at the bottom;
+short previews stay visible. Hidden preview/tag links are removed from keyboard
+navigation, while visible Markdown links, tags and pin controls remain independent.
+Read the complete note in the reader or editor.
+
+Pins are personal, path-bound preferences in durable `pinned_notes`, scoped by
+notebook and owner with a composite foreign key to `notebooks`. They belong in
+PostgreSQL backups alongside notebook settings. Index rebuilds and temporary
+index-row removal retain preferences; removing a notebook cascades its pins.
+A note restored or recreated at a pinned path inherits that preference. Pins do
+not change Markdown, object validators, modified dates or notebook revisions,
+and remain available in read-only notebooks.
+
+`POST /pins?notebook=<id>` sets an explicit `key` and `pinned=true|false`, using
+normal signed identity/same-origin checks and owned-notebook validation. Pinning
+requires an indexed note at that owned path; repeated sets/unsets are idempotent.
+Native forms redirect to the filtered library; HTMX refreshes the layout without
+adding a POST to history and restores pin-button focus when it remains on the
+page. Search/tag constraints still apply. The library and `/v1/notes` sort pinned
+notes first before ranking, modified time and key, then apply pagination. The
+list API also returns a `pinned` boolean.
 
 History snapshots stay disabled. Back/Forward fetch fresh HTML for the same
 layout region. An unsaved editor guards panel changes and history traversal as

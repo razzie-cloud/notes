@@ -1,5 +1,49 @@
 # Notes design concept
 
+## Notebook paper cards proposal
+
+Open the notebook redesign in [light](notebook-cards.html) or
+[dark](dark/notebook-cards.html). Screenshots: [desktop](notebook-cards-desktop.png),
+[dark desktop](dark/notebook-cards-desktop.png), [mobile](notebook-cards-mobile.png)
+and [dark mobile](dark/notebook-cards-mobile.png).
+
+The notebook uses the full workspace for portrait paper cards (1:√2), replacing
+the list and removing the redundant **Find a thread** and **Make room for an idea**
+boxes. Search and New note remain at the top. Each card shows a formatted note
+preview, tags and update date. Only overflowing previews fade at the bottom;
+short notes remain fully visible. Cards open the existing sample reader across
+their whole surface, with independent tag and pin controls and gold hover/focus
+outlines. The grid uses three columns on desktop, two at intermediate widths,
+and one on narrow phones; very wide layouts use four.
+
+Two notes start pinned. Toggle the pin at the top right of any card to move it
+into or out of the leading pinned group. Both groups retain recent-update order,
+and focus follows the pin control after reordering. Search filters sample titles,
+preview text and tags, including an empty-result state. Pinning does not edit
+sample content and resets on reload or theme navigation. Other notebook links
+open the existing notebook fixtures; the redesigned library demonstrates Personal.
+Production now implements the reviewed cards and durable personal pins. Pins
+also work in read-only notebooks without writing Markdown; static fixture pins
+still reset on reload. See [production verification](../verification.md#notebook-cards-and-pins-2026-12-06).
+
+From the parent, run `go run scripts/serve.go` and open
+`http://127.0.0.1:8765/notes/docs/mockups/notebook-cards.html`.
+The focused check runs from Notes:
+
+```sh
+CHROMIUM_EXECUTABLE_PATH=/usr/bin/brave go run tests/notebook-cards-mockup.go
+```
+
+Brave/Chromium passed both themes at 320/390/768/1440 pixels (eight layouts),
+including paper ratios, conditional fades, pin/unpin ordering and retained focus,
+search/reset/no results, whole-card links, independent tags, keyboard outlines,
+mobile account/navigation, loaded images, no horizontal overflow and theme links.
+All requests were local GETs without submitted values. No browser/CSP errors or
+failed responses occurred. Four screenshots were saved; light/dark desktop and
+light mobile were visually inspected. Static references and whitespace checks
+passed. Disposable HTTP/browser fixtures were stopped. Production builds/tests,
+live SSO/S3 and other browser engines were not exercised for this static proposal.
+
 ## Attachment browser proposal
 
 Open the attachment browser in [light](attachment-browser.html) or

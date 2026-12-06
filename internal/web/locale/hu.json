@@ -399,5 +399,11 @@
   "{size} total": "Összesen {size}",
   "{title} · Notes · Razzie Cloud": "{title} · Jegyzetek · Razzie Cloud",
   "· Read-only": "· Csak olvasható",
-  "← Previous": "← Előző"
+  "← Previous": "← Előző",
+  "Pinned first": "Rögzítettek elöl",
+  "Pinned": "Rögzítve",
+  "Note": "Jegyzet",
+  "Pin %s": "%s rögzítése",
+  "Pin note": "Jegyzet rögzítése",
+  "Unpin note": "Rögzítés feloldása"
 }

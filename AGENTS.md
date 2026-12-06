@@ -40,6 +40,11 @@
 - Per-object/page transactions and storage policy checks share a connection.
   Hold current settings row locks through S3 operations; read-only connection
   policy overrides notebook policy. Never cache credentials/policy across calls.
+- Pinned notes are personal, path-bound durable `pinned_notes` preferences with
+  an owner/notebook composite FK. Retain them across index rebuilds; notebook
+  removal cascades them. Pin/unpin remains available for read-only notebooks and
+  never changes Markdown, object validators or modified times. Sort pins before
+  search rank/recent updates, then paginate; retain search/tag filtering.
 - Default notebooks are per-owner durable `notebook_preferences`, protected by a
   composite notebook/owner FK. The first notebook's default is saved by an insert
   trigger in the same transaction; later creations never overwrite a preference.

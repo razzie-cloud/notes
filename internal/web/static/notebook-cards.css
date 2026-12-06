@@ -1,0 +1,45 @@
+/* Portrait note cards use the existing app palette and panel navigation. */
+.library-layout.paper-library { display:block; }
+.paper-card .paper-top form { flex:none; width:auto; margin:0; position:relative; z-index:2; }
+.paper-card > h2 { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; }
+.paper-card .tag-list { max-height:3rem; overflow:hidden; }
+.paper-card .paper-bottom { flex:none; }
+.paper-preview a { position:relative; z-index:2; }
+.paper-card a.clipped-link { pointer-events:none; }
+.paper-preview img { max-height:8rem; max-width:100%; object-fit:contain; }
+.paper-preview pre { padding:.5rem; overflow:hidden; font-size:.7rem; }
+.paper-preview table { font-size:.7rem; }
+.paper-preview :is(th,td) { padding:.3rem; }
+.paper-bottom .icon { width:13px; height:13px; }
+.paper-card .notice { flex:none; margin:.4rem 0; font-size:.7rem; }
+.paper-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:1.25rem; margin-bottom:2.5rem; }
+.paper-card { position:relative; isolation:isolate; display:flex; flex-direction:column; aspect-ratio:1 / 1.4142; min-width:0; min-height:0; padding:1.15rem; margin:0; border:1px solid var(--notes-rule); border-radius:.3rem; box-shadow:0 2px 3px #14253c09,0 8px 18px #14253c06; }
+.paper-card.linked-tile:hover,.paper-card.linked-tile:focus-within { border-color:#d5ab52; outline:2px solid #d5ab52; outline-offset:2px; }
+.paper-top { display:flex; align-items:center; justify-content:space-between; gap:.3rem; margin-bottom:.65rem; min-height:36px; }
+.pin-label { font-size:.65rem; letter-spacing:.06em; text-transform:uppercase; color:var(--pico-muted-color); }
+.paper-card[data-pinned="true"] .pin-label { color:#886229; font-weight:650; }
+.paper-top .pin-toggle { position:relative; z-index:2; display:grid; place-items:center; padding:0; width:36px; height:36px; margin:0; border:1px solid transparent; background:transparent; color:var(--pico-muted-color); box-shadow:none; border-radius:.3rem; }
+.pin-toggle[aria-pressed="true"] { color:#886229; background:#fbf2e2; }
+.pin-toggle:hover,.pin-toggle:focus-visible { border-color:#d5ab52; outline:2px solid #d5ab52; outline-offset:1px; }
+.paper-card > h2 { flex:none; margin:0 0 .8rem; font-size:1.05rem; line-height:1.35; }
+.paper-card .tile-link { color:var(--pico-h2-color); text-decoration:none; }
+.paper-card .tile-link:focus { box-shadow:none; }
+.paper-preview { flex:1; min-height:0; overflow:hidden; font-size:.78rem; line-height:1.65; color:var(--pico-muted-color); }
+.paper-preview:not(.fits) { mask-image:linear-gradient(to bottom,#000 calc(100% - 3.5rem),transparent); }
+.paper-preview p { margin:0 0 .7rem; }
+.paper-preview :is(h2,h3,h4,h5,h6) { margin:.8rem 0 .5rem; font-size:.8rem; }
+.paper-preview ul,.paper-preview ol { margin:0 0 .7rem; padding-left:1.1rem; }
+.paper-preview li { margin-bottom:.3rem; }
+.paper-preview blockquote { margin:.8rem 0; padding:.2rem 0 .2rem .7rem; font-size:inherit; border-color:#d5ab52; }
+.paper-bottom { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:.45rem; padding-top:.85rem; margin-top:.5rem; border-top:1px solid var(--notes-rule); }
+.paper-bottom .tag { position:relative; z-index:2; font-size:.65rem; }
+.paper-bottom small { font-size:.62rem; color:var(--pico-muted-color); }
+@media (prefers-color-scheme:dark) {
+ :root:not([data-theme="light"]) .paper-card[data-pinned="true"] .pin-label { color:#e9c57e; }
+ :root:not([data-theme="light"]) .pin-toggle[aria-pressed="true"] { color:#e9c57e; background:#3b3224; }
+}
+
+@media (min-width:1550px) { .paper-grid { grid-template-columns:repeat(4,minmax(0,1fr)); } }
+@media (min-width:761px) and (max-width:1150px) { .paper-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media (max-width:760px) { .paper-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:1rem; } }
+@media (max-width:540px) { .paper-grid { grid-template-columns:minmax(0,1fr); } .paper-card { padding:1.2rem; } }
