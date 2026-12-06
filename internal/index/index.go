@@ -18,6 +18,7 @@ import (
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 	"github.com/riverqueue/river/rivertype"
+	"golang.org/x/time/rate"
 )
 
 type ScanArgs struct {
@@ -52,7 +53,7 @@ type Engine struct {
 func New(pool *pgxpool.Pool, registry *storage.Registry, c config.Config) (*Engine, error) {
 	e := &Engine{Pool: pool, Registry: registry, MaxNoteBytes: c.MaxNoteBytes}
 	workers := river.NewWorkers()
-	river.AddWorker(workers, &scanWorker{E: e})
+	river.AddWorker(workers, &scanWorker{E: e, failureLog: rate.Sometimes{Interval: 5 * time.Minute}})
 	river.AddWorker(workers, &objectWorker{E: e})
 	river.AddWorker(workers, &scheduleWorker{E: e})
 	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
@@ -174,7 +175,8 @@ func (e *Engine) insert(ctx context.Context, tx pgx.Tx, keys []string) error {
 
 type scanWorker struct {
 	river.WorkerDefaults[ScanArgs]
-	E *Engine
+	E          *Engine
+	failureLog rate.Sometimes
 }
 
 func (w *scanWorker) Work(ctx context.Context, job *river.Job[ScanArgs]) error {
@@ -191,7 +193,10 @@ func (w *scanWorker) Work(ctx context.Context, job *river.Job[ScanArgs]) error {
 	for range 20 {
 		done, err := bound.ScanPage(ctx)
 		if err != nil {
-			slog.Warn("Bucket scan failed", "event", "notes.scan_failed", "error_kind", "dependency")
+			// Bound warnings across all notebooks and retries on this replica.
+			w.failureLog.Do(func() {
+				slog.Warn("Bucket scan failed; further scan warnings limited to once every five minutes", "event", "notes.scan_failed", "error_kind", "dependency")
+			})
 			mark, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 			defer cancel()
 			bound.Pool.Exec(mark, `UPDATE index_scans SET last_error='scan dependency failed; retry pending' WHERE scope=$1`, bound.Scope)
@@ -315,9 +320,6 @@ func (e *Engine) ScanPage(ctx context.Context) (bool, error) {
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return false, err
-	}
-	if done {
-		slog.Info("Bucket scan enqueued", "event", "notes.scan_complete")
 	}
 	return done, nil
 }

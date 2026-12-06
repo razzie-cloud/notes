@@ -452,6 +452,10 @@ sweep, which enqueues checks for at most 200 missing indexed keys per page. Swee
 never directly deletes rows. After sweep completion, seen records are removed.
 A scan marked complete has **enqueued** its work; indexing may still be pending.
 Workers snooze after 20 pages, retaining progress without consuming retries.
+Routine scan completions do not emit log events. Scan failures emit
+`notes.scan_failed` immediately, then at most once every five minutes per replica
+across all notebooks and retries. The notebook-scoped `/v1/admin/index` endpoint
+retains scan progress, counters, last error and pending/discarded job counts.
 
 Object jobs serialize with writes using per-notebook/key locks. They HEAD current
 objects, compare ETag/size/last-modified/version with the index, skip unchanged
