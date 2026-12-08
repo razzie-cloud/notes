@@ -3,6 +3,7 @@ package web
 import "encoding/json"
 
 var browserMessages = map[string]string{
+	"noteConfirmDelete":          "Delete this note? Attachments remain stored when a note is deleted.",
 	"diagramRemoteChange":        "This diagram changed elsewhere. Your draft is still here. Open the current diagram in another tab and compare before saving.",
 	"diagramSessionUnverified":   "Your session could not be verified. Sign in in another tab, then retry. Your diagram draft is still here.",
 	"diagramReadOnly":            "This notebook or its connection is read-only, or access is no longer available. Your diagram draft is still here.",

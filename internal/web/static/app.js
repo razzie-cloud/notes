@@ -2,6 +2,10 @@
 // Navigation swaps the notebook context and sidebar together. Keep one set of
 // browser listeners while editor instances, previews and requests come and go.
 (() => {
+  document.addEventListener("click", event => {
+    if (event.target.closest("[data-open-book-removal]")) document.getElementById("book-removal-dialog").showModal();
+    if (event.target.closest("[data-close-book-removal]")) document.getElementById("book-removal-dialog").close();
+  });
   let state;
   const navigationConsent = new WeakMap();
   let lastPosition = -1;
@@ -62,10 +66,14 @@
     byID("save-feedback").focus({ preventScroll: true });
     byID("save-feedback").scrollIntoView({ block: "nearest" });
   }
+  function saveLabel(label) {
+    byID("save-note").setAttribute("aria-label", label);
+    byID("save-note").title = label;
+  }
   function renderFiles(active) {
     if (state !== active) return;
     if (active.editor.dataset.diagram) {
-      if (byID("save-note")) byID("save-note").textContent = notesText(active.busy ? "saving" : "saveDiagram");
+      if (byID("save-note")) saveLabel(notesText(active.busy ? "saving" : "saveDiagram"));
       if (!active.busy) byID("draft-status").textContent = notesText(active.noteDirty ? "unsavedChanges" : "explicitSaveDiagram");
       return;
     }
@@ -106,7 +114,7 @@
     byID("saved-count").textContent = attached;
     byID("saved-section").hidden = attached === 0;
     byID("empty-attachments").hidden = attached > 0 || active.files.length > 0;
-    byID("save-note").textContent = active.busy === "save" ? notesText("saving") : active.editor.elements.etag.value === "*" ? notesText("createNote") : notesText("saveChanges");
+    if (byID("save-note")) saveLabel(active.busy === "save" ? notesText("saving") : active.editor.elements.etag.value === "*" ? notesText("createNote") : notesText("saveChanges"));
     const pending = active.files.filter(item => !item.result).length;
     if (!active.busy) byID("draft-status").textContent = active.files.length
       ? notesText(pending === 1 ? "unsavedFile" : "unsavedFiles", {count: pending})
@@ -116,7 +124,7 @@
     active.busy = kind;
     active.revision++;
     byID("editor-fields").disabled = !!kind;
-    for (const selector of ["#add-files", "#attachment-files", "#save-note", "#saved-list button"]) {
+    for (const selector of ["#add-files", "#attachment-files", "#save-note", "#delete-object", "#saved-list button"]) {
       for (const control of document.querySelectorAll(selector)) control.disabled = !!kind;
     }
     active.editor.setAttribute("aria-busy", String(!!kind));
@@ -158,6 +166,20 @@
       share.href = '/shares?' + new URLSearchParams({notebook: active.notebook, key: result.key});
       share.hidden = false;
     }
+    const deletion = byID("editor-delete");
+    if (deletion) {
+      deletion.action = (active.editor.dataset.diagram ? "/diagrams/delete?" : "/delete?") + new URLSearchParams({notebook: active.notebook});
+      deletion.elements.key.value = result.key;
+      deletion.elements.etag.value = result.etag;
+      byID("delete-object").hidden = false;
+    }
+    const download = document.querySelector('[data-editor-export]');
+    if (download) {
+      download.href = contentURL(active, "notes", result.key);
+      download.download = result.key.split("/").pop();
+      download.hidden = false;
+    }
+    document.querySelector('[data-editor-cancel]').href = (active.editor.dataset.diagram ? "/diagrams?" : "/?") + new URLSearchParams({notebook: active.notebook});
     const url = new URL(active.editor.dataset.diagram ? "/diagrams/edit" : "/edit", location.href);
     url.search = new URLSearchParams({ notebook: active.notebook, key: result.key });
     history.replaceState(history.state, "", url);
@@ -379,6 +401,10 @@
     }, 350);
   });
   document.addEventListener("submit", event => {
+    if (event.target.matches("[data-note-delete]") && !window.confirm(notesText("noteConfirmDelete"))) {
+      event.preventDefault();
+      return;
+    }
     if (event.target === state?.editor) {
       event.preventDefault();
       void saveEditor(state);

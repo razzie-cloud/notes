@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -22,7 +23,7 @@ func TestNotebookSidebarBrowser(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	books := []store.Notebook{{ID: "personal", Name: "Personal"}, {ID: "projects", Name: "Projects"}, {ID: "archive", Name: "Team archive", ConnectionReadOnly: true}, {ID: "ideas", Name: "Weekend ideas"}}
+	books := []store.Notebook{{ID: "personal", Name: "Personal"}, {ID: "projects", Name: "Projects"}, {ID: "archive", Name: "Team archive", ConnectionReadOnly: true}, {ID: "ideas", Name: "Weekend ideas"}, {ID: "diagrams", Name: "Diagrams", Kind: "diagrams"}}
 	b := browser.Start(func(r browser.Request) browser.Response {
 		if strings.HasPrefix(r.URL, "chrome-extension://") {
 			return browser.Response{Status: 204}
@@ -40,7 +41,7 @@ func TestNotebookSidebarBrowser(t *testing.T) {
 				book = candidate
 			}
 		}
-		v := View{LandingOrigin: "https://cloud.example.test", AccountURL: "https://auth.example.test/", User: "razzie", Admin: true, Notebook: book, Notebooks: books, Writable: !book.ConnectionReadOnly, Tag: u.Query().Get("tag"), Notes: []Note{{Title: "Home server field notes", Key: "server.md", Excerpt: "Storage layout, backups, and a recovery checklist.", Tags: []string{"homelab"}}}, Total: 1, Tags: []TagCount{{Name: book.ID + "-tag", Count: 1}, {Name: "homelab", Count: 1}, {Name: "a & b", Count: 1}}}
+		v := View{LandingOrigin: "https://cloud.example.test", AccountURL: "https://auth.example.test/", User: "razzie", Admin: true, Notebook: book, Notebooks: books, Writable: !book.ConnectionReadOnly, Diagrams: book.IsDiagramBook(), DiagramNotebook: book.ID, Tag: u.Query().Get("tag"), Notes: []Note{{Title: "Home server field notes", Key: "server.md", Excerpt: "Storage layout, backups, and a recovery checklist.", Tags: []string{"homelab"}}}, Total: 1, Tags: []TagCount{{Name: book.ID + "-tag", Count: 1}, {Name: "homelab", Count: 1}, {Name: "a & b", Count: 1}}}
 		if book.ID == "ideas" {
 			v.Notes = nil
 			v.Tags = nil
@@ -63,18 +64,19 @@ func TestNotebookSidebarBrowser(t *testing.T) {
 			b.Run(`const header=el('.topbar').getBoundingClientRect(),layout=el('#app-layout').getBoundingClientRect();assert(Math.abs(header.left-layout.left)<2&&Math.abs(header.right-layout.right)<2,'header must span the application frame');`)
 			b.Run(`window.shell=document.querySelector('header');assert(!document.querySelector('.notebook-picker'),'old dropdown');assert([...document.querySelectorAll('[aria-label=Notebooks] a')].every(visible),'notebooks hidden');assert(visible(el('.account-link'))&&visible(el('.identity .badge')),'account header hidden');assert(el('.brand-mark').naturalWidth===256,'logo asset');`)
 			for _, id := range []string{"projects", "archive", "ideas", "personal"} {
-				b.Run(`el('[aria-label=Notebooks] a[href="/?notebook=` + id + `"]').click();await wait(()=>el('#main').dataset.notebook==='` + id + `'&&el('[aria-label=Notebooks] [aria-current=true]').getAttribute('href')==='/?notebook=` + id + `');await frame();assert(shell===document.querySelector('header'),'header reloaded');assert(document.documentElement.scrollWidth<=document.documentElement.clientWidth,'page overflow');assert(document.querySelectorAll('h1').length===1,'one heading');assert(el('.service-name').getAttribute('href')==='/','service opens default');assert(document.querySelectorAll('[aria-label=Notebooks] [aria-current=true]').length===1,'selection');assert(!document.querySelector('.context-tags li'),'tags still sidebar rows');const head=el('.notebooks-heading h2').getBoundingClientRect(),count=el('.notebooks-heading .nav-count').getBoundingClientRect();assert(Math.abs(head.y+head.height/2-count.y-count.height/2)<2,'heading count alignment');for(const link of document.querySelectorAll('[aria-label=Notebooks] a')){const icon=link.querySelector('svg').getBoundingClientRect(),name=link.querySelector('.notebook-name').getBoundingClientRect();assert(Math.abs(icon.y+icon.height/2-name.y-name.height/2)<2,'notebook icon alignment');}assert(cspErrors.length===0,'CSP errors');`)
+				b.Run(`el('[aria-label=Notebooks] a[href="/?notebook=` + id + `"]').click();await wait(()=>el('#main').dataset.notebook==='` + id + `'&&el('[aria-label=Notebooks] [aria-current=true]').getAttribute('href')==='/?notebook=` + id + `');await frame();assert(shell===document.querySelector('header'),'header reloaded');assert(document.documentElement.scrollWidth<=document.documentElement.clientWidth,'page overflow');assert(document.querySelectorAll('h1').length===1,'one heading');assert(el('.service-name').getAttribute('href')==='/','service opens default');assert(document.querySelectorAll('[aria-label=Notebooks] [aria-current=true]').length===1,'selection');assert(visible(el('.tag-browser summary')),'tag browser visible');const head=el('.notebooks-heading h2').getBoundingClientRect(),plus=el('.notebooks-heading .sidebar-add svg').getBoundingClientRect();assert(!document.querySelector('.notebooks-heading .nav-count'),'book counts removed');assert(Math.abs(head.y+head.height/2-plus.y-plus.height/2)<2,'heading plus alignment');for(const link of document.querySelectorAll('[aria-label=Notebooks] a')){const icon=link.querySelector('svg').getBoundingClientRect(),name=link.querySelector('.notebook-name').getBoundingClientRect();assert(Math.abs(icon.y+icon.height/2-name.y-name.height/2)<2,'notebook icon alignment');}assert(cspErrors.length===0,'CSP errors');`)
 				if id == "archive" {
-					b.Run(`assert(el('.policy-note').textContent.includes('read-only'),'read-only guidance');assert(el('[href="/?notebook=archive"] .notebook-lock'),'connection policy lock');assert(!document.querySelector('.page-heading [role=button]'),'read-only new note');`)
+					b.Run(`assert(el('.policy-note').textContent.includes('read-only'),'read-only guidance');assert(el('[href="/?notebook=archive"] .notebook-lock'),'connection policy lock');assert(!document.querySelector('.page-heading .create-action'),'read-only new note');`)
 				}
 				if id == "ideas" {
 					b.Run(`assert(el('.empty-state').textContent.includes('first idea'),'empty state');assert(el('.context-tags').textContent.includes('Your tags'),'empty tags');`)
 				}
 				cases++
 			}
-			if width >= 768 {
-				b.Run(`el('.context-tags a').click();await wait(()=>location.search.includes('tag=personal-tag'));assert(el('.context-tags [aria-current=page]').textContent==='#personal-tag','selected hashtag');assert(el('.library-tools [name=tag]').value==='personal-tag','tag filter');el('.current-library').click();await wait(()=>!location.search.includes('tag='));`)
+			if width >= 320 {
+				b.Run(`el('.context-tags a').click();await wait(()=>location.search.includes('tag=personal-tag'));assert(el('.context-tags [aria-current=page] .tag-name').textContent==='personal-tag','selected hashtag');assert(el('.context-tags [aria-current=page] .nav-count').textContent==='1','tag count');assert(el('.library-tools [name=tag]').value==='personal-tag','tag filter');el('.current-library').click();await wait(()=>!location.search.includes('tag='));`)
 			}
+			b.Run(`const summary=el('.tag-browser summary'),summaryBox=summary.getBoundingClientRect(),chevron=el('.tag-chevron').getBoundingClientRect();assert(chevron.width===14&&Math.abs(chevron.top+chevron.height/2-summaryBox.top-summaryBox.height/2)<2,'tag chevron alignment');summary.click();await frame();assert(!el('.tag-browser').open,'tag list collapses');summary.click();await frame();assert(el('.tag-browser').open&&visible(el('.context-tags')),'tag list expands');for(const row of document.querySelectorAll('.context-tags a')){const name=row.querySelector('.tag-name').getBoundingClientRect(),count=row.querySelector('.nav-count').getBoundingClientRect();assert(Math.abs(name.top+name.height/2-count.top-count.height/2)<2,'tag count alignment');}const special=[...document.querySelectorAll('.context-tags a')].find(a=>a.querySelector('.tag-name').textContent==='a & b');special.click();await wait(()=>new URL(location.href).searchParams.get('tag')==='a & b');assert(el('.context-tags [aria-current=page] .tag-name').textContent==='a & b','special tag scope');el('.current-library').click();await wait(()=>!location.search.includes('tag='));`)
 			if width == 390 || width == 1440 {
 				b.Run(`await new Promise(r=>setTimeout(r,250));`)
 				var shot struct {
@@ -95,9 +97,23 @@ func TestNotebookSidebarBrowser(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			b.Run(`el('[aria-label="Diagram books"] a').click();await wait(()=>location.pathname==='/diagrams'&&el('#main').dataset.notebook==='diagrams');assert(visible(el('.tag-browser summary')),'diagram tag browser');assert(!document.querySelector('[data-current-notebook]'),'diagram sidebar has no note subpages');el('.context-tags a').click();await wait(()=>location.pathname==='/diagrams'&&new URL(location.href).searchParams.get('tag')==='diagrams-tag');assert(el('.context-tags [aria-current=page] .tag-name').textContent==='diagrams-tag','diagram selected tag');assert(el('.diagram-filters [name=tag]').value==='diagrams-tag','diagram search retains tag');assert(shell===document.querySelector('header'),'diagram tags preserve shell');assert(document.documentElement.scrollWidth<=document.documentElement.clientWidth,'diagram tag overflow');`)
+			if width == 390 || width == 1440 {
+				var shot struct{ Data string }
+				if err := json.Unmarshal(b.Call("Page.captureScreenshot", map[string]any{"format": "png"}), &shot); err != nil {
+					t.Fatal(err)
+				}
+				raw, err := base64.StdEncoding.DecodeString(shot.Data)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile("/tmp/diagram-tags-"+theme+"-"+strconv.Itoa(width)+".png", raw, 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
 			b.Run(`const name=el('.notebook-name'),previous=name.textContent;name.textContent='VeryLongNotebookName'.repeat(8);assert(document.documentElement.scrollWidth<=document.documentElement.clientWidth,'long notebook overflow');name.textContent=previous;`)
 		}
 	}
 	b.AssertNoErrors()
-	t.Logf("Sidebar acceptance: %d notebook/theme/width cases; inline tags, selected state, policy, empty states and alignment", cases)
+	t.Logf("Sidebar acceptance: %d notebook/theme/width cases; expandable tag rows, selected state, policy, empty states and alignment", cases)
 }

@@ -80,12 +80,9 @@ func TestNotebookSidebar(t *testing.T) {
 					locks++
 				}
 				if nav == "Tag collections" {
-					if n.Data == "li" || n.Data == "svg" {
-						t.Fatal("tags still have sidebar list rows/icons")
-					}
 					if n.Data == "a" {
 						hashtags++
-						if !strings.HasPrefix(attr(n, "href"), "/?notebook=personal&tag=") || n.FirstChild == nil || !strings.HasPrefix(n.FirstChild.Data, "#") {
+						if !strings.HasPrefix(attr(n, "href"), "/?notebook=personal&tag=") || n.FirstChild == nil || attr(n.FirstChild, "class") != "tag-symbol" || n.FirstChild.FirstChild == nil || n.FirstChild.FirstChild.Data != "#" {
 							t.Fatal("hashtag lost notebook scope or label")
 						}
 					}

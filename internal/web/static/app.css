@@ -327,9 +327,9 @@ input,textarea,select { min-width:0; }
 .sidebar { gap:1.6rem; }
 .sidebar section { min-width:0; }
 .notebooks-heading { display:flex; align-items:center; justify-content:space-between; padding:0 .85rem; margin-bottom:.7rem; }
-.sidebar .notebooks-heading .eyebrow { margin:0; padding:0; }
-.notebooks-heading .nav-count { color:var(--pico-muted-color); }
+.sidebar .notebooks-heading .eyebrow { margin:0; padding:0; line-height:1; }
 .sidebar-add { display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; width:28px; height:28px; margin:0 0 0 .4rem; border-radius:.35rem; color:var(--pico-muted-color); text-decoration:none; }
+.sidebar-add svg { display:block; transform:translateY(-1px); }
 .sidebar-add:hover,.sidebar-add:focus-visible { color:var(--pico-color); outline:2px solid #d5ab52; outline-offset:1px; }
 
 .sidebar nav a { min-height:44px; }
@@ -338,13 +338,25 @@ input,textarea,select { min-width:0; }
 .notebook-lock { display:flex; flex-shrink:0; }
 .notebook-lock .icon { width:15px; height:15px; }
 .notebook-context { border-top:1px solid var(--notes-rule); padding-top:1.3rem; }
-:root .sidebar nav[data-current-notebook] a[aria-current="page"] { color:var(--pico-h2-color); background:transparent; text-decoration:underline; }
+:root .sidebar nav[data-current-notebook] a[aria-current="page"] { color:var(--pico-h2-color); background:transparent; text-decoration:none; }
 .sidebar .current-library { font-weight:650; }
 .section-heading h2 { display:flex; align-items:center; gap:.6rem; }
-.sidebar nav.context-tags { display:flex; flex-wrap:wrap; gap:.4rem .65rem; padding:.6rem .85rem 0; max-height:32rem; overflow-y:auto; }
-:root .sidebar nav.context-tags a { display:inline; min-height:0; margin:0; padding:.2rem 0; font-size:.74rem; color:var(--pico-muted-color); background:transparent; overflow-wrap:anywhere; }
-:root .sidebar nav.context-tags a:hover,:root .sidebar nav.context-tags a[aria-current="page"] { color:var(--pico-primary); background:transparent; text-decoration:underline; }
-.sidebar .context-tags .sidebar-empty { margin:0; padding:0 !important; }
+.sidebar .tag-browser { margin:0; border:0; }
+.sidebar .tag-browser summary { display:flex; align-items:center; gap:.7rem; min-height:44px; margin:0; padding:.65rem .85rem; border-radius:.45rem; color:var(--pico-muted-color); font-size:.86rem; font-weight:400; }
+.sidebar .tag-browser summary::after { display:none; }
+.sidebar .tag-chevron { margin-left:auto; flex:none; }
+.sidebar .tag-browser:not([open]) .tag-chevron { transform:rotate(-90deg); }
+.sidebar .tag-browser summary:hover { background:var(--pico-card-sectioning-background-color); }
+.sidebar .tag-browser summary:focus-visible { outline:2px solid var(--pico-primary); outline-offset:2px; }
+.sidebar nav.context-tags { display:block; padding:0 0 0 .6rem; max-height:32rem; overflow-y:auto; }
+.sidebar nav.context-tags ul { display:block; }
+.sidebar nav.context-tags a { min-height:36px; margin:0 0 .2rem; padding:.45rem .65rem; gap:.6rem; font-size:.8rem; }
+.sidebar nav.context-tags .tag-symbol { flex:none; color:var(--pico-muted-color); }
+.sidebar nav.context-tags .tag-name { overflow-wrap:anywhere; }
+.sidebar nav.context-tags a[aria-current="page"] { background:#e5ebf2; color:var(--pico-color); font-weight:500; }
+.sidebar nav.context-tags .sidebar-empty { padding:.6rem !important; }
+@media(prefers-color-scheme:dark) { :root:not([data-theme="light"]) .sidebar nav.context-tags a[aria-current="page"] { background:#233247; color:var(--pico-color); } }
+
 .notebook-management { margin-top:auto !important; border-top:1px solid var(--notes-rule); padding-top:1rem; }
 .sidebar .notebook-management nav a { font-size:.8rem; }
 .sidebar nav a:focus-visible { outline:2px solid var(--pico-primary); outline-offset:2px; }
@@ -361,7 +373,7 @@ input,textarea,select { min-width:0; }
   .sidebar .notebook-list nav ul { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.25rem; }
   .sidebar .notebook-list nav li { min-width:0; }
   .sidebar .notebook-list nav a { height:100%; gap:.5rem; padding:.5rem; font-size:.8rem; }
-  .sidebar .notebook-context { display:none; }
+  .sidebar .notebook-context { display:block; }
   .sidebar .notebook-management { padding-top:.5rem; margin-top:.25rem !important; }
   .sidebar .notebook-management nav ul { justify-content:space-between; }
   .sidebar .notebook-management nav a { font-size:.75rem; gap:.4rem; }
@@ -390,3 +402,21 @@ input,textarea,select { min-width:0; }
 .workspace > * { flex-shrink: 0; }
 .workspace > .workspace-footer { margin-top: auto; }
 @media (max-width: 760px) { .app-layout { grid-template-rows: auto 1fr; } }
+
+/* Match Files' boxed folder actions and keep tile controls above their links. */
+.book-actions { display:flex; align-items:center; flex-wrap:wrap; justify-content:flex-end; gap:.4rem; margin-left:auto; flex-shrink:0; }
+.book-actions .icon-action { display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto; width:40px; height:40px; padding:0; margin:0; border:1px solid var(--pico-muted-border-color); border-radius:.4rem; background:var(--pico-card-background-color); color:var(--pico-secondary); box-shadow:none; }
+.book-actions .icon-action:hover,.book-actions .icon-action:focus-visible { background:var(--pico-card-sectioning-background-color); color:var(--pico-primary); }
+.book-actions .icon-action:focus-visible { outline:2px solid var(--pico-primary); outline-offset:2px; }
+.tile-actions { display:flex; align-items:center; gap:.15rem; }
+.tile-actions form { display:flex; align-items:center; margin:0; }
+.tile-share { position:relative; z-index:2; display:inline-flex; align-items:center; justify-content:center; width:36px; height:36px; border:1px solid transparent; border-radius:.3rem; color:var(--pico-muted-color); }
+.tile-share:hover,.tile-share:focus-visible { border-color:#d5ab52; outline:2px solid #d5ab52; outline-offset:1px; }
+
+.book-actions .save-action { background:var(--pico-primary-background); border-color:var(--pico-primary-border); color:var(--pico-primary-inverse); }
+.book-actions .save-action:hover,.book-actions .save-action:focus-visible { background:var(--pico-primary-hover-background); border-color:var(--pico-primary-hover-border); color:var(--pico-primary-inverse); }
+
+.book-actions .create-action { background:#ffc34d; border-color:#ffc34d; color:#202e50; }
+.book-actions .create-action:hover,.book-actions .create-action:focus-visible { background:#ffd17b; border-color:#ffd17b; color:#202e50; }
+
+#book-removal-dialog .form-actions button { padding:.58rem .95rem; font-size:.87rem; font-weight:600; line-height:var(--pico-line-height); }

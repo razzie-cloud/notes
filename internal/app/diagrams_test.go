@@ -92,6 +92,22 @@ func TestDiagramsPersistenceAndScope(t *testing.T) {
 			if list.Code != 200 || !strings.Contains(list.Body.String(), "Routing &lt;safe&gt;") || !strings.Contains(list.Body.String(), "data-diagram-preview") {
 				t.Fatal(list.Code, list.Body.String())
 			}
+			for _, tc := range []struct {
+				tag   string
+				count int
+			}{{"architecture", 1}, {"architect", 0}, {"missing", 0}} {
+				tagged := request("GET", "/diagrams"+suffix+"&tag="+url.QueryEscape(tc.tag), testutil.Owner, nil, false)
+				if tagged.Code != 200 || strings.Count(tagged.Body.String(), `class="diagram-card linked-tile"`) != tc.count {
+					t.Fatalf("tag %q: status %d, wrong diagram count", tc.tag, tagged.Code)
+				}
+				if !strings.Contains(tagged.Body.String(), `class="tag-name">architecture</span><span class="nav-count">1</span>`) {
+					t.Fatal("diagram tag summary must remain unfiltered")
+				}
+			}
+			filteredPin := request("POST", "/pins"+suffix, testutil.Owner, url.Values{"key": {"diagram.md"}, "pinned": {"true"}, "diagrams": {"true"}, "tag": {"architecture"}}, false)
+			if filteredPin.Code != 303 || !strings.Contains(filteredPin.Header().Get("Location"), "tag=architecture") {
+				t.Fatal("pin lost tag filter", filteredPin.Code)
+			}
 			notes := request("GET", "/"+suffix, testutil.Owner, nil, false)
 			if notes.Code != 200 || !strings.Contains(notes.Body.String(), "data-diagram-preview") {
 				t.Fatal("diagram appeared as a note", notes.Code)

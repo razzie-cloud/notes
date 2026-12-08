@@ -1,8 +1,10 @@
 /* Diagram layout is scoped to its own workspace; the shared shell stays unchanged. */
 .diagrams-view .page-heading { margin-bottom:1.6rem; }
 .diagrams-view .page-heading h1 { margin:0 0 .4rem; }
+.diagrams-view .default-title h1 { margin:0; }
 .diagrams-nav { border-top:1px solid var(--notes-rule); padding-top:1rem; }
 .diagrams-view .diagram-filters { display:grid; grid-template-columns:minmax(0,1fr) 175px 155px auto; gap:.8rem; align-items:end; margin-bottom:1.5rem; }
+.diagrams-view .diagram-filters label { margin:0; }
 .diagrams-view .diagram-filters :is(input,select) { margin:.4rem 0 0; width:100%; }
 .diagrams-view .diagram-filters button { height:2.8rem; }
 .diagrams-view .section-heading h2 { font-size:1rem; }
@@ -14,13 +16,14 @@
 .diagrams-view .diagram-card .tile-link { color:var(--pico-h2-color); text-decoration:none; }
 .diagrams-view .diagram-card-top { display:flex; justify-content:space-between; align-items:center; min-height:28px; }
 .diagrams-view .diagram-kind { font-size:.64rem; text-transform:uppercase; letter-spacing:.1em; color:var(--pico-muted-color); }
-.diagrams-view .diagram-card .pin-toggle { position:relative; z-index:2; width:30px; height:30px; padding:0; border:0; color:var(--pico-muted-color); background:transparent; box-shadow:none; }
+.diagrams-view .diagram-card .pin-toggle { position:relative; z-index:2; display:grid; place-items:center; width:36px; height:36px; margin:0; padding:0; border:1px solid transparent; color:var(--pico-muted-color); background:transparent; box-shadow:none; }
 .diagrams-view .diagram-card .pin-toggle[aria-pressed="true"] { color:#886229; background:#fbf2e2; }
 .diagrams-view .diagram-thumbnail { min-height:0; flex:1; display:flex; align-items:center; justify-content:center; }
 .diagrams-view .diagram-thumbnail img { width:100%; height:100%; object-fit:contain; }
 .diagrams-view .diagram-card-bottom { display:flex; gap:.6rem; align-items:center; flex-wrap:wrap; border-top:1px solid var(--notes-rule); padding-top:.7rem; margin-top:.5rem; font-size:.67rem; flex:none; }
 .diagrams-view .diagram-card-bottom small { font-size:.65rem; margin-left:auto; }
-.diagrams-view .diagram-card-bottom a { z-index:2; position:relative; color:var(--pico-muted-color); }
+.diagrams-view .diagram-card-bottom a { z-index:2; position:relative; }
+.diagrams-view .diagram-card-bottom .tag { font-size:.65rem; overflow-wrap:anywhere; }
 .diagrams-view .diagram-empty { text-align:center; padding:3rem 1rem; margin-bottom:2rem; }
 .diagrams-view .diagram-empty p { color:var(--pico-muted-color); }
 .diagrams-view .diagram-empty a { margin-left:.5rem; }
@@ -97,7 +100,7 @@
 .diagrams-view .page-heading { flex-direction:row; align-items:center; gap:.6rem; }
 .diagrams-view .page-heading h1 { font-size:1.7rem; }
 .diagrams-view .page-heading p { font-size:.78rem; }
-.diagrams-view .page-heading [role="button"] { font-size:.75rem; padding:.5rem .7rem; }
+.diagrams-view .page-heading [role="button"]:not(.icon-action) { font-size:.75rem; padding:.5rem .7rem; }
 .diagrams-view .diagram-filters { grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:.7rem; }
 .diagrams-view .diagram-filters label:first-child { grid-column:1/-1; }
 .diagrams-view .diagram-filters button { grid-column:1/-1; }
@@ -105,8 +108,6 @@
 .diagrams-view .diagram-card { padding:.8rem 1rem; aspect-ratio:1.35; }
 .diagrams-view .diagram-card-bottom { gap:.4rem; }
 .diagrams-view .diagram-heading { flex-direction:column; align-items:start; }
-.diagrams-view .diagram-heading .inline { width:100%; }
-.diagrams-view .diagram-heading button { flex:1; font-size:.77rem; padding:.5rem .65rem; }
 .diagrams-view .diagram-properties,.diagrams-view .diagram-properties:has(#starter-label:not([hidden])) { grid-template-columns:minmax(0,1fr); }
 .diagrams-view .diagram-studio { grid-template-columns:minmax(0,1fr); }
 .diagrams-view .source-panel { border-right:0; border-bottom:1px solid var(--notes-rule); }
@@ -136,14 +137,11 @@
 .sidebar .diagrams-nav { display:block; padding-top:.5rem; }
 .diagrams-view .diagram-properties { grid-template-columns:minmax(0,1fr); }
 .diagrams-view .diagram-heading { flex-direction:column; align-items:start; }
-.diagrams-view .diagram-heading .inline { width:100%; }
-.diagrams-view .diagram-heading button { flex:1; }
 
 
 }
 
 
-.diagrams-view .diagram-heading button { width:auto; }
 
 .diagrams-view .preview-canvas { height:420px; max-height:520px; display:block; }
 .diagrams-view .preview-canvas img { height:100%; object-fit:contain; }

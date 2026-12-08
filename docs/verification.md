@@ -1,5 +1,100 @@
 # Implementation verification
 
+## Diagram tile tags (2026-12-09)
+
+Diagram tiles show the same bottom-left tag badges as note tiles, replacing the
+redundant diagram-book link. Each badge opens the selected book's exact tag
+filter through HTMX and remains clickable above the whole-card editor link.
+Build, vet and isolated browser checks passed in both themes at
+320/390/768/1440px, including special-character tags, independent click targets
+and filtered-library navigation. Representative screenshots were inspected.
+The full backend suite was not rerun for this template/CSS-only change.
+
+## Sidebar tag lists (2026-12-09)
+
+Notebook and diagram-book sidebars have an expanded native Browse tags disclosure
+with nested hash/name/count rows and a selected-row highlight. Diagram books omit
+the note-only library/attachment entries. Tags remain available on mobile. Tag
+summaries use the selected book's immutable content kind and preserve owner/book
+scope. Exact diagram tags combine with search/type filters and survive pinning,
+search submission and pagination; summaries remain unfiltered.
+
+Build/vet and the full PostgreSQL-backed unit/integration and race suites passed
+against a disposable loopback container. Plain/encrypted regression cases check exact tag matching,
+unfiltered summary counts and retained pin filters. Chromium checked both themes
+at 320/390/768/1440/1920px: switching books, tag counts/selection, special-character
+links, collapse/expand, mobile access, chevron/count alignment, HTMX shell retention
+and overflow. The existing library/editor/browser checks also passed. Temporary
+notebook and diagram sidebar screenshots were captured and inspected. Browser
+fixtures use sample data; live gateway/provider acceptance remains separate.
+
+## Book-removal button alignment (2026-12-09)
+
+Cancel and Remove in the shared notebook/diagram-book removal dialog now use
+identical typography, padding and line height. Browser checks cover equal heights,
+aligned rows, narrow-screen wrapping, confirmation and overflow in both themes
+at 320/390/768/1440px. Build, vet and the isolated library/editor browser checks
+passed. The full backend suite was not rerun for this scoped CSS change.
+
+## Gold creation buttons (2026-12-09)
+
+Notebook and diagram-book libraries reuse one 40px plus-button template with gold
+backgrounds in both themes and accessible New note / New diagram labels. Build,
+vet and the isolated library/editor browser checks passed. Browser checks cover
+both themes at 320/390/768/1440px, including creation icon sizing and gold color.
+The full backend suite was not rerun for this template/CSS-only change.
+
+## Shared editor actions (2026-12-09)
+
+Note and diagram editors share a top-right icon toolbar ordered Save, Cancel,
+Export, Share, Delete. Notes download saved Markdown; diagrams retain source/SVG
+export. Cancel returns to the book library through the existing draft guard.
+Successful saves update export/share paths and deletion revisions, including on
+first creation. Read-only editors omit Save/Delete; saved-object actions stay
+hidden until the first save. Deletion retains confirmation; note confirmation
+explains that attachments remain stored.
+
+Build, vet, full and race tests passed (database integration skipped without
+`TEST_DATABASE_URL`). Isolated Chromium fixtures exercise saved/new/read-only
+editors in both themes at 320/390/768/1440px. Checks cover action order, equal
+40px controls, icon retention, failed saves, fresh deletion tokens, confirmation,
+export dialogs and guarded Cancel. Temporary screenshots were captured and
+representative mobile/desktop views inspected. Fixtures simulate save responses
+and intercept deletions; database, S3 and live gateway acceptance remain outside
+these browser checks.
+
+## Diagram search alignment (2026-12-09)
+
+Removed the filter labels' default bottom margin so the Search button shares the
+fields' top and bottom edges. Build, vet and the isolated library browser tests
+passed in both themes at 320/390/768/1440px, including equal control heights and
+aligned edges when controls share a row. A desktop screenshot was inspected.
+The full backend suite was not rerun for this CSS change.
+
+## Library action buttons (2026-12-08)
+
+Notebook and diagram-book libraries now use Files-style boxed share and mapping
+removal icons on the right. Notebook and diagram creation use matching gold plus icons. Note and diagram tiles have independent share icons beside pins.
+Diagram-book default badges align with their headings. Sidebar book counts are
+removed, and add icons align with the uppercase section headings.
+
+- `go build ./...`, `go vet ./...`, `go test ./...` and
+  `go test -race ./...` passed. Database integration tests were skipped because
+  `TEST_DATABASE_URL` was unset.
+- `TestLibraryActionScopes` covers sharing visibility and escaped object scope,
+  plus the existing revision and required-confirmation removal contract.
+- `TestLibraryActionsBrowser` passed with Brave/Chromium: both themes, writable
+  and read-only libraries, and 320/390/768/1440px widths. It checks overflow,
+  badge alignment, independent tile targets, diagram rendering, confirmation,
+  Cancel/Escape, focus restoration and delegated actions after HTMX swaps.
+  Eight temporary desktop/mobile screenshots were captured; representative
+  screenshots were visually inspected. No browser errors were reported.
+
+Browser fixtures use real production templates/assets with sample data, without
+SSO, PostgreSQL or S3. They do not execute mapping removal against a database.
+The existing removal route keeps S3 objects and crypt recovery records.
+
+
 ## Public notes and diagram sharing (2026-12-08)
 
 Implemented individual and whole-book read-only shares for both book kinds,

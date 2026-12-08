@@ -161,12 +161,18 @@ retrying or restarting sign-in.
 
 The sidebar lists every owner-scoped notebook directly, including on settings
 pages. Notebook selection replaces the library dropdown. The selected notebook
-owns the library count, Browse tags link and wrapping inline hashtags; switching
-notebooks clears the previous notebook's search/tag filters. Manage notebooks
-and Connections remain separate settings links. The read-only lock reflects
-notebook or connection policy; this display metadata never authorizes writes.
-Mobile shows the notebook links in two columns, keeps All notes / Attachments /
-Browse tags visible, and hides the contextual hashtags.
+owns its library count and an expandable Browse tags list. Each tag row has a
+hash symbol, its name, a right-aligned book-scoped count and a selected state.
+Diagram books use the same tag list without All notes or Attachments links.
+Diagram tiles also show bottom-left tag badges that open the book-scoped tag
+filter, matching note tiles.
+Switching books clears the previous book's search/tag filters. Diagram tag
+selection is exact and combines with search/type filters; forms, pagination and
+pinning retain it. Tag summaries stay unfiltered and retain the existing 200-tag
+limit, ordered by count then name. Manage notebooks and Connections remain
+separate settings links. The read-only lock reflects notebook or connection
+policy; this display metadata never authorizes writes. Mobile keeps the tag
+browser available and shows notebook links in two columns.
 
 Default notebook preferences live in durable `notebook_preferences` rows keyed by
 owner UUID. A composite foreign key references that owner's notebook and deletes

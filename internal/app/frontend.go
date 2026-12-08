@@ -37,11 +37,11 @@ type Attachment struct {
 
 func (a *App) librarySummary(r *http.Request) (int, int, []TagCount, error) {
 	var total, attachments int
-	err := a.Engine.Pool.QueryRow(r.Context(), `SELECT count(*) FILTER(WHERE kind='notes'),count(*) FILTER(WHERE kind='attachments') FROM objects WHERE scope=$1 AND owner=$2`, a.Engine.Scope, owner(r)).Scan(&total, &attachments)
+	err := a.Engine.Pool.QueryRow(r.Context(), `SELECT count(*) FILTER(WHERE kind=$3),count(*) FILTER(WHERE kind='attachments') FROM objects WHERE scope=$1 AND owner=$2`, a.Engine.Scope, owner(r), a.Notebook.ContentKind()).Scan(&total, &attachments)
 	if err != nil {
 		return 0, 0, nil, err
 	}
-	rows, err := a.Engine.Pool.Query(r.Context(), `SELECT tag,count(*) FROM objects CROSS JOIN LATERAL unnest(tags) AS tag WHERE scope=$1 AND owner=$2 AND kind='notes' GROUP BY tag ORDER BY count(*) DESC,tag LIMIT 200`, a.Engine.Scope, owner(r))
+	rows, err := a.Engine.Pool.Query(r.Context(), `SELECT tag,count(*) FROM objects CROSS JOIN LATERAL unnest(tags) AS tag WHERE scope=$1 AND owner=$2 AND kind=$3 GROUP BY tag ORDER BY count(*) DESC,tag LIMIT 200`, a.Engine.Scope, owner(r), a.Notebook.ContentKind())
 	if err != nil {
 		return 0, 0, nil, err
 	}

@@ -51,10 +51,10 @@
 @media(max-width:1200px) { .browser-columns { grid-template-columns:minmax(0,1fr); } .attachment-guide article { max-width:none; } }
 @media(max-width:760px) {
   .sidebar .notebook-context { display:block; padding-top:.6rem; margin-top:.3rem; }
-  .sidebar .notebook-context .eyebrow,.sidebar nav.context-tags { display:none; }
-  .sidebar .notebook-context nav ul { display:flex; flex-wrap:wrap; }
+  .sidebar .notebook-context .eyebrow { display:none; }
+  .sidebar .notebook-context nav[data-current-notebook] ul { display:flex; flex-wrap:wrap; }
   .sidebar .notebook-context nav a { gap:.4rem; }
-  .sidebar .notebook-context .nav-count { margin-left:.2rem; }
+  .sidebar .notebook-context nav[data-current-notebook] .nav-count { margin-left:.2rem; }
   .attachment-categories { gap:.3rem; }
   .attachment-categories a { padding:.5rem .55rem; font-size:.8rem; gap:.4rem; }
   .browser-table-heading { display:none; }

@@ -124,8 +124,8 @@ func (a *App) diagramsPage(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, err)
 		return
 	}
-	bookID, kind, q := a.Notebook.ID, r.URL.Query().Get("type"), r.URL.Query().Get("q")
-	if len(q) > 1024 || kind != "" && !index.DiagramType(kind) {
+	bookID, kind, q, tag := a.Notebook.ID, r.URL.Query().Get("type"), r.URL.Query().Get("q"), r.URL.Query().Get("tag")
+	if len(q) > 1024 || len(tag) > 128 || kind != "" && !index.DiagramType(kind) {
 		a.fail(w, r, storage.ErrPath)
 		return
 	}
@@ -151,7 +151,8 @@ func (a *App) diagramsPage(w http.ResponseWriter, r *http.Request) {
  FROM objects o JOIN notebooks n ON n.id=o.scope AND n.owner=o.owner
  WHERE o.owner=$1 AND o.kind='diagrams' AND ($2='' OR o.scope=$2) AND ($3='' OR o.diagram_type=$3)
  AND ($4='' OR o.search @@ websearch_to_tsquery('simple',$4) OR o.tags @> ARRAY[ltrim($4,'#')]::text[])
- ORDER BY pinned DESC,o.modified DESC,o.key LIMIT $5 OFFSET $6`, owner(r), bookID, kind, q, limit+1, offset)
+ AND ($7='' OR o.tags @> ARRAY[$7]::text[])
+ ORDER BY pinned DESC,o.modified DESC,o.key LIMIT $5 OFFSET $6`, owner(r), bookID, kind, q, limit+1, offset, tag)
 	if err != nil {
 		a.fail(w, r, err)
 		return
@@ -175,11 +176,11 @@ func (a *App) diagramsPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var count int
-	if err = a.Engine.Pool.QueryRow(r.Context(), `SELECT count(*) FROM objects WHERE owner=$1 AND kind='diagrams' AND ($2='' OR scope=$2) AND ($3='' OR diagram_type=$3) AND ($4='' OR search @@ websearch_to_tsquery('simple',$4) OR tags @> ARRAY[ltrim($4,'#')]::text[])`, owner(r), bookID, kind, q).Scan(&count); err != nil {
+	if err = a.Engine.Pool.QueryRow(r.Context(), `SELECT count(*) FROM objects WHERE owner=$1 AND kind='diagrams' AND ($2='' OR scope=$2) AND ($3='' OR diagram_type=$3) AND ($4='' OR search @@ websearch_to_tsquery('simple',$4) OR tags @> ARRAY[ltrim($4,'#')]::text[]) AND ($5='' OR tags @> ARRAY[$5]::text[])`, owner(r), bookID, kind, q, tag).Scan(&count); err != nil {
 		a.fail(w, r, err)
 		return
 	}
-	v := View{Diagrams: true, Title: a.Notebook.Name, DiagramItems: items, DiagramCount: count, DiagramNotebook: bookID, DiagramType: kind, Query: q, Offset: offset, Previous: max(0, offset-limit), Next: offset + limit, HasNext: len(items) > limit}
+	v := View{Diagrams: true, Title: a.Notebook.Name, DiagramItems: items, DiagramCount: count, DiagramNotebook: bookID, DiagramType: kind, Query: q, Tag: tag, Offset: offset, Previous: max(0, offset-limit), Next: offset + limit, HasNext: len(items) > limit}
 	if v.HasNext {
 		v.DiagramItems = items[:limit]
 	}
