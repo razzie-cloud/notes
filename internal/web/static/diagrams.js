@@ -109,6 +109,18 @@
       if(previews.has(el)) continue;
       previews.set(el,{revision:0,svg:null,url:null});void updatePreview(el,el.dataset.source||'');
     }
+    const viewer=document.querySelector('[data-public-diagram]');
+    if(viewer && !viewer.dataset.bound) {
+      viewer.dataset.bound='true';
+      viewer.querySelectorAll('[data-public-diagram-export]').forEach(button=>button.addEventListener('click',()=> {
+        const canvas=viewer.querySelector('[data-diagram-preview]'),state=previews.get(canvas),kind=button.dataset.publicDiagramExport;
+        if(kind==='svg' && !state?.svg) {viewer.querySelector('[data-export-status]').textContent=text('diagramExportInvalid');return;}
+        const content=kind==='svg'?state.svg:canvas.dataset.source;
+        const url=URL.createObjectURL(new Blob([content],{type:kind==='svg'?'image/svg+xml':'text/plain;charset=utf-8'}));
+        const link=document.createElement('a');link.href=url;link.download='diagram.'+kind;document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+        viewer.querySelector('[data-export-status]').textContent=text('diagramExported');
+      }));
+    }
     const editor=document.querySelector('#editor[data-diagram]');
     if(!editor || editor.dataset.diagramBound) return;
     editor.dataset.diagramBound='true';
@@ -168,7 +180,7 @@
   }
   document.addEventListener('submit',event=>{if(event.target.matches('[data-diagram-delete]')&&!confirm(text('diagramConfirmDelete')))event.preventDefault();});
   document.addEventListener('change',event=>{if(event.target.closest('#editor[data-diagram]'))event.target.dispatchEvent(new Event('input',{bubbles:true}));});
-  document.addEventListener('htmx:beforeCleanupElement',event=>{if(event.detail.elt.id==='app-layout')dispose();});
+  document.addEventListener('htmx:beforeCleanupElement',event=>{if(['app-layout','public-content'].includes(event.detail.elt.id))dispose();});
   for(const name of ['htmx:afterSwap','htmx:historyRestore'])document.addEventListener(name,initialize);
   dark.addEventListener('change',()=>{for(const [el,state]of previews)void updatePreview(el,state.source);});
   initialize();

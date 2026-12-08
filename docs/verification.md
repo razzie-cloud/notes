@@ -1,5 +1,36 @@
 # Implementation verification
 
+## Public notes and diagram sharing (2026-12-08)
+
+Implemented individual and whole-book read-only shares for both book kinds,
+optional passwords/expiration, a Shares sidebar page, copy/open/revoke controls,
+safe public readers, attachments, search/pagination and sandboxed diagram exports.
+Migration 00013 adds durable owner/book-bound capabilities without S3 changes.
+Every public request checks PostgreSQL; no authorization cache or NATS grant.
+
+Validation used an isolated PostgreSQL 17 container on a disposable loopback port
+and in-memory S3 fixtures, including crypt and coincident notebook/diagram roots.
+Build, vet, full tests and the race suite passed (218 tests across 13 packages).
+Tests cover path/owner/kind isolation, parentless attachments, read-only sharing,
+admin-managed user-prefixed connections, signed gateway boundaries, password
+cookies across replicas, rate/concurrency limits, expiration, immediate peer
+revocation, byte ranges, index rebuilds and mapping deletion/recreation.
+
+The headless Chromium sharing regression passed in light/dark at 390/768/1440px.
+It exercises real HTTP handlers/storage, public HTMX navigation and fresh history,
+native wrong-password/retry/unlock, Mermaid's opaque renderer and SVG exports,
+retained share-form drafts, create/revoke, editor draft guards and sharing directly
+after the first save of either content kind. Revoked navigation shows focused
+feedback. Production screenshots in `docs/screenshots/shares-*` were visually
+inspected; the test uses real loopback hosts to reach Chromium's isolated frame.
+
+Parent Compose (normal, storage-demo and none modes), Swarm interpolation with
+example settings and placeholder image tags, and Caddy adaptation/validation in a
+network-disabled disposable container passed. The test database was removed.
+No external S3 provider, live gateway sign-in, production DNS/TLS, image
+publication or deployment was exercised. Public libraries and attachment lists
+retain the existing index's eventual consistency and bounded attachment listing.
+
 ## Sidebar book creation (2026-12-08)
 
 Added labeled plus links beside both Notebooks and Diagram books headings.

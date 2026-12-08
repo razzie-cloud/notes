@@ -21,6 +21,21 @@ it does not reuse Files' saved credentials or directory records. No S3 credentia
 or bucket are required in service environment variables or Swarm secrets.
 
 
+## Public sharing
+
+Use **Share** on a saved note or diagram, or **Sharing** in a book's controls.
+The **Shares** sidebar page lists links across both book kinds, with copy/open
+and confirmed revocation. Links can have a password and an expiration in minutes.
+Whole-book shares include future content; all links show current saved content.
+Recipients can read and download notes and their attachments, or view diagrams
+and export source/SVG. Raw note downloads include custom front matter.
+
+Configure `SHARE_ORIGIN` on a separate hostname and proxy only `/s/*` and
+`/static/*` there, stripping gateway identity headers and preserving Host.
+Do not add this hostname to the gateway allowlist. The parent stack configures
+`shared-notes.localhost`; Swarm uses `shared-notes.<DOMAIN>` and needs DNS/TLS.
+An empty `SHARE_ORIGIN` disables sharing. See the [sharing contract](docs/architecture.md#public-sharing).
+
 ## Shared S3 connections
 
 Personal connections remain owner-managed. With `ACCESS_GATEWAY_URL` configured,
@@ -170,6 +185,7 @@ environment. The PostgreSQL password file overrides the URI password.
 | Environment | Default / meaning |
 | --- | --- |
 | `SERVICE_PORT`, `ORIGIN` | `8080`, `http://localhost:8080`; exact public origin |
+| `SHARE_ORIGIN` | Empty disables sharing; exact HTTP(S) origin on a separate hostname |
 | `POSTGRES_URI`, `POSTGRES_URI_FROM` | Exactly one; discovery path `/v1/instances/postgres/notes/uri` |
 | `POSTGRES_PASSWORD_FILE` | Optional password override |
 | `S3_ALLOWED_PRIVATE_ENDPOINTS`, `S3_ALLOW_HTTP` | Empty, `false`; exact host:port exceptions; HTTP needs both |
@@ -187,7 +203,7 @@ image to expose its Notes link. Deployment remains a separate operator action.
 S3 is authoritative for note bodies, front matter and attachments. PostgreSQL has
 **durable settings and secrets** alongside **disposable index/scan/River tables**.
 Back up PostgreSQL as with Files: it contains connection credentials, bucket/prefix
-mappings and crypt passwords. These are not reconstructed by scanning S3.
+mappings, crypt passwords, shares, password hashes and share-session signing keys. These are not reconstructed by scanning S3.
 Encryption protects objects at the provider; Notes decrypts them on the server,
 and the search index contains plaintext text. Protect database backups accordingly.
 

@@ -26,9 +26,12 @@ import (
 	"github.com/razzie-cloud/notes/internal/storage"
 	"github.com/razzie-cloud/notes/internal/store"
 	"github.com/razzie-cloud/notes/internal/web"
+	"golang.org/x/time/rate"
 )
 
 type App struct {
+	passwordRate     *rate.Limiter
+	passwordSlots    chan struct{}
 	identityVerifier *gatewayidentity.Verifier
 	Config           config.Config
 	Engine           *index.Engine
@@ -41,11 +44,14 @@ type App struct {
 }
 
 func New(c config.Config, e *index.Engine) (*App, error) {
+	if err := config.ValidateShareOrigin(c.Origin, c.ShareOrigin); err != nil {
+		return nil, err
+	}
 	t, err := template.New("page").Funcs(template.FuncMap{"query": url.QueryEscape, "base": path.Base, "attachmentSize": attachmentSize, "browserMessages": web.BrowserMessagesJSON, "notebookAction": notebookAction, "attachmentURL": func(book, key string) string {
 		return (&url.URL{Path: "/v1/attachments/" + key, RawQuery: "notebook=" + url.QueryEscape(book)}).String()
 	}, "noteURL": func(book, key string) string {
 		return (&url.URL{Path: "/v1/notes/" + key, RawQuery: "notebook=" + url.QueryEscape(book)}).String()
-	}}).Parse(web.Templates)
+	}}).Parse(web.Templates + web.ShareTemplates)
 	if err != nil {
 		return nil, err
 	}
@@ -55,7 +61,7 @@ func New(c config.Config, e *index.Engine) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	a := &App{identityVerifier: verifier, Config: c, Engine: e, templates: t}
+	a := &App{identityVerifier: verifier, Config: c, Engine: e, templates: t, passwordRate: rate.NewLimiter(2, 5), passwordSlots: make(chan struct{}, 2)}
 	if e != nil {
 		a.Repo = e.Registry.Repo
 	}
@@ -92,6 +98,9 @@ func (a *App) Health(ctx context.Context) {
 }
 func (a *App) Handler() http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /shares", a.shareList)
+	mux.HandleFunc("POST /shares", a.createShare)
+	mux.HandleFunc("POST /shares/{share}/revoke", a.revokeShare)
 	mux.HandleFunc("GET /storage", a.storagePage)
 	mux.HandleFunc("GET /notebooks", a.notebooksPage)
 	mux.HandleFunc("GET /diagram-books", a.notebooksPage)
@@ -134,12 +143,24 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("POST /save", a.notebook((*App).save))
 	mux.HandleFunc("POST /delete", a.notebook((*App).deleteForm))
 	mux.HandleFunc("POST /upload", a.notebook((*App).upload))
+	public := a.publicHandler()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		// Ordinary HTML form navigations need their same-origin Origin header.
 		w.Header().Set("Referrer-Policy", "same-origin")
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; img-src 'self' blob:; frame-src 'self'; script-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
+		if a.Config.ShareOrigin != "" && sameShareHost(r.Host, a.Config.ShareOrigin) {
+			r = withLanguage(r)
+			if strings.HasPrefix(r.URL.Path, "/static/") {
+				web.ServeStatic(w, r)
+				return
+			}
+			ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
+			defer cancel()
+			public.ServeHTTP(w, r.WithContext(ctx))
+			return
+		}
 		if r.URL.Path == "/healthz" || r.URL.Path == "/readyz" {
 			if r.Method != "GET" && r.Method != "HEAD" {
 				w.WriteHeader(405)
@@ -239,7 +260,7 @@ func (a *App) fail(w http.ResponseWriter, r *http.Request, err error) {
 	if status == 503 {
 		a.logFailure(w, r, err)
 	}
-	if !a.attachmentBrowserError(w, r, msg, status) && !a.defaultNotebookError(w, r, msg, status) && !a.connectionError(w, r, msg, status) && !a.notebookError(w, r, msg, status) {
+	if !a.shareError(w, r, msg, status) && !a.attachmentBrowserError(w, r, msg, status) && !a.defaultNotebookError(w, r, msg, status) && !a.connectionError(w, r, msg, status) && !a.notebookError(w, r, msg, status) {
 		localizedError(w, r, msg, status)
 	}
 }
@@ -558,6 +579,12 @@ func (a *App) rebuild(w http.ResponseWriter, r *http.Request) {
 }
 
 type View struct {
+	ShareEnabled, SharesPage, SharePassword, PublicLibrary bool
+	ShareBook, ShareKey, ShareMinutes, ShareURL            string
+	Share                                                  store.Share
+	ShareItems                                             []shareCard
+	PublicItems                                            []publicItem
+
 	DiagramBooks, DiagramSetup   bool
 	Diagrams                     bool
 	DiagramType, DiagramNotebook string
@@ -605,6 +632,7 @@ type View struct {
 }
 
 func (a *App) render(w http.ResponseWriter, r *http.Request, v View, status int) {
+	v.ShareEnabled = a.Config.ShareOrigin != ""
 	v.LandingOrigin = a.Config.LandingOrigin
 	if v.LandingOrigin == "" {
 		v.LandingOrigin = "https://razzie.cloud"

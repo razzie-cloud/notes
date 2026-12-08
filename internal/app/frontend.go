@@ -13,6 +13,7 @@ import (
 
 	"github.com/razzie-cloud/notes/internal/index"
 	"github.com/razzie-cloud/notes/internal/storage"
+	"github.com/razzie-cloud/notes/internal/store"
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/extension"
@@ -217,7 +218,13 @@ func composeMarkdown(front, body, title, tags string) (string, error) {
 // Goldmark escapes text and omits raw HTML by default. Only this renderer may
 // produce trusted HTML; Markdown images may only load note-owned attachments.
 func renderMarkdown(body, notebook, key string) template.HTML {
-	md := goldmark.New(goldmark.WithExtensions(extension.Table, extension.Strikethrough, extension.TaskList), goldmark.WithRendererOptions(renderer.WithNodeRenderers(util.Prioritized(markdownLinks{notebook, key}, 100))))
+	return renderMarkdownLinks(body, markdownLinks{notebook: notebook, key: key})
+}
+func renderSharedMarkdown(body string, share store.Share, key string) template.HTML {
+	return renderMarkdownLinks(body, markdownLinks{key: key, share: &share})
+}
+func renderMarkdownLinks(body string, links markdownLinks) template.HTML {
+	md := goldmark.New(goldmark.WithExtensions(extension.Table, extension.Strikethrough, extension.TaskList), goldmark.WithRendererOptions(renderer.WithNodeRenderers(util.Prioritized(links, 100))))
 	var out bytes.Buffer
 	if err := md.Convert([]byte(body), &out); err != nil {
 		return template.HTML(html.EscapeString(body))
@@ -250,7 +257,10 @@ func markdownExcerpt(body string) string {
 	return strings.Join(strings.Fields(out.String()), " ")
 }
 
-type markdownLinks struct{ notebook, key string }
+type markdownLinks struct {
+	notebook, key string
+	share         *store.Share
+}
 
 func (m markdownLinks) RegisterFuncs(reg renderer.NodeRendererFuncRegisterer) {
 	reg.Register(ast.KindHeading, func(w util.BufWriter, source []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
@@ -283,7 +293,7 @@ func (m markdownLinks) RegisterFuncs(reg renderer.NodeRendererFuncRegisterer) {
 				_, err := w.WriteString(alt)
 				return ast.WalkSkipChildren, err
 			}
-			src := (&url.URL{Path: "/v1/attachments/" + m.key + "/" + u.Path, RawQuery: url.Values{"notebook": {m.notebook}, "inline": {"1"}}.Encode()}).String()
+			src := m.attachmentHref(u.Path, true)
 			_, err = w.WriteString(`<img src="` + html.EscapeString(src) + `" alt="` + alt + `" title="` + html.EscapeString(string(image.Title)) + `">`)
 			return ast.WalkSkipChildren, err
 		}
@@ -307,6 +317,9 @@ func (m markdownLinks) openLink(raw string) string {
 	// retain native behavior, including external URLs back to this service.
 	if strings.HasPrefix(href, "/note?notebook=") {
 		attributes = ` hx-boost="true" hx-target="#app-layout" hx-select="#app-layout" hx-swap="outerHTML show:window:top" hx-push-url="true" hx-sync="#app-layout:replace"`
+	}
+	if m.share != nil && strings.HasPrefix(href, "/s/"+m.share.ID+"?key=") {
+		attributes = ` hx-boost="true" hx-target="#public-content" hx-select="#public-content" hx-swap="outerHTML show:window:top" hx-push-url="true" hx-sync="#public-content:replace"`
 	}
 	return `<a rel="noreferrer noopener" href="` + html.EscapeString(href) + `"` + attributes + `>`
 }
@@ -335,7 +348,34 @@ func (m markdownLinks) href(raw string) string {
 		return ""
 	}
 	if strings.HasSuffix(u.Path, ".md") {
-		return "/note?notebook=" + url.QueryEscape(m.notebook) + "&key=" + url.QueryEscape(path.Join(path.Dir(m.key), u.Path))
+		key := path.Join(path.Dir(m.key), u.Path)
+		if m.share != nil {
+			if _, err := shareObject(*m.share, key); err != nil {
+				return ""
+			}
+			return "/s/" + m.share.ID + "?key=" + url.QueryEscape(key)
+		}
+		return "/note?notebook=" + url.QueryEscape(m.notebook) + "&key=" + url.QueryEscape(key)
 	}
-	return (&url.URL{Path: "/v1/attachments/" + m.key + "/" + u.Path, RawQuery: "notebook=" + url.QueryEscape(m.notebook)}).String()
+	return m.attachmentHref(u.Path, false)
+}
+
+func (m markdownLinks) attachmentHref(filename string, inline bool) string {
+	if m.share != nil {
+		key := m.key + "/" + filename
+		note, err := shareAttachment(*m.share, key)
+		if err != nil || note != m.key {
+			return ""
+		}
+		q := url.Values{"key": {key}}
+		if inline {
+			q.Set("inline", "1")
+		}
+		return "/s/" + m.share.ID + "/attachment?" + q.Encode()
+	}
+	q := url.Values{"notebook": {m.notebook}}
+	if inline {
+		q.Set("inline", "1")
+	}
+	return (&url.URL{Path: "/v1/attachments/" + m.key + "/" + filename, RawQuery: q.Encode()}).String()
 }

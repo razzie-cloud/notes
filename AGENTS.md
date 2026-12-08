@@ -135,3 +135,13 @@ Use **connection** for saved S3 provider settings in UI labels, help, errors and
 documentation. Reserve **storage** for the data, provider or physical location;
 do not use it as another name for a connection. Preserve existing routes, form
 fields and database identifiers when changing wording.
+
+Public sharing uses a distinct SHARE_ORIGIN and capability-only /s/* router before
+gateway verification. Never accept proxy identity there. Durable shares bind owner
+and book ID with cascading deletion, plus an optional path; whole books expose
+only their immutable content kind, never the physical S3 prefix. Only capability
+lookup is unscoped. Every public request checks PostgreSQL for revocation/expiry;
+no snapshot/credential cache or NATS grant. Parentless attachments stay private.
+Reuse safe Markdown link scoping and opaque Mermaid rendering; public pages omit
+management and owner controls. Password cookies are per-share, bounded by expiry,
+and never bypass access checks. Share records/session keys belong in backups.

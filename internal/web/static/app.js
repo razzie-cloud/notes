@@ -153,6 +153,11 @@
     if (active.editor.dataset.diagram && byID("diagram-notebook")) byID("diagram-notebook").disabled = true;
     active.noteDirty = false;
     active.notebook = new URL(active.editor.action).searchParams.get("notebook");
+    const share = document.querySelector('[data-share-object]');
+    if (share) {
+      share.href = '/shares?' + new URLSearchParams({notebook: active.notebook, key: result.key});
+      share.hidden = false;
+    }
     const url = new URL(active.editor.dataset.diagram ? "/diagrams/edit" : "/edit", location.href);
     url.search = new URLSearchParams({ notebook: active.notebook, key: result.key });
     history.replaceState(history.state, "", url);

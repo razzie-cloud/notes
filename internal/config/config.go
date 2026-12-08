@@ -20,6 +20,7 @@ type Config struct {
 	BrokerCAFile                                             string
 	AccessGatewayURL                                         string
 	LandingOrigin                                            string
+	ShareOrigin                                              string
 	Port, Origin, PostgresURI, PostgresURIFrom, PasswordFile string
 	PrivateEndpoints                                         string
 	AllowHTTP                                                bool
@@ -45,6 +46,7 @@ func Load(args []string, env func(string) string) (Config, error) {
 	str(&c.Port, "port", "SERVICE_PORT", "8080")
 	str(&c.LandingOrigin, "landing-origin", "LANDING_ORIGIN", "https://razzie.cloud")
 	str(&c.Origin, "origin", "ORIGIN", "http://localhost:8080")
+	str(&c.ShareOrigin, "share-origin", "SHARE_ORIGIN", "")
 	str(&c.PostgresURI, "postgres-uri", "POSTGRES_URI", "")
 	str(&c.PostgresURIFrom, "postgres-uri-from", "POSTGRES_URI_FROM", "")
 	str(&c.PasswordFile, "postgres-password-file", "POSTGRES_PASSWORD_FILE", "")
@@ -78,6 +80,9 @@ func Load(args []string, env func(string) string) (Config, error) {
 	u, err := url.Parse(c.Origin)
 	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" {
 		return c, errors.New("ORIGIN must be an exact http(s) origin")
+	}
+	if err := ValidateShareOrigin(c.Origin, c.ShareOrigin); err != nil {
+		return c, err
 	}
 	if (c.PostgresURI == "") == (c.PostgresURIFrom == "") {
 		return c, errors.New("set exactly one PostgreSQL URI source")
@@ -133,4 +138,20 @@ func (c Config) DatabaseURI(ctx context.Context) (string, error) {
 		u.User = url.UserPassword(u.User.Username(), strings.TrimRight(string(b), "\r\n"))
 	}
 	return u.String(), nil
+}
+
+// Sharing cookies need a distinct hostname, not just another port.
+func ValidateShareOrigin(origin, share string) error {
+	if share == "" {
+		return nil
+	}
+	u, err := url.Parse(share)
+	if err != nil || u.Hostname() == "" || (u.Scheme != "https" && u.Scheme != "http") || u.User != nil || u.Path != "" || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || strings.ContainsAny(share, "?#") {
+		return errors.New("SHARE_ORIGIN must be an exact http(s) origin")
+	}
+	management, err := url.Parse(origin)
+	if err != nil || management.Hostname() == "" || strings.EqualFold(u.Hostname(), management.Hostname()) {
+		return errors.New("SHARE_ORIGIN must use a different hostname from ORIGIN")
+	}
+	return nil
 }

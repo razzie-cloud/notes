@@ -1,0 +1,19 @@
+.public-share { width:100%; max-width:76rem; margin:1.5rem auto; padding:0 1.25rem 3rem; }
+.public-share main { min-width:0; }
+.share-unlock { max-width:32rem; margin:2rem auto; }
+.share-list,.share-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr)); gap:1rem; }
+.share-card { min-width:0; overflow-wrap:anywhere; }
+.share-card h2 { font-size:1.2rem; }
+.share-card input,.share-controls { position:relative; z-index:2; }
+.share-search { display:flex; flex-wrap:wrap; gap:.75rem; align-items:end; }
+.share-search label { flex:1 1 10rem; }
+.share-search button { margin-bottom:var(--pico-spacing); }
+.share-card:has(.tile-link):hover,.share-card:has(.tile-link):focus-within,.share-grid article:hover,.share-grid article:focus-within { border-color:#c49a3a; box-shadow:0 0 0 1px #c49a3a; }
+.share-grid article { position:relative; min-width:0; overflow-wrap:anywhere; }
+.public-diagram { min-height:20rem; margin-top:1rem; }
+.public-share pre { white-space:pre-wrap; overflow-wrap:anywhere; }
+
+.share-grid .tag-list a { position:relative; z-index:2; }
+.public-share-page .topbar { max-width:76rem; padding-inline:1.25rem; }
+
+.share-list { margin-top:1.5rem; }

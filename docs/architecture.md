@@ -652,3 +652,69 @@ thirty-second expiry. S3 failures surface in operations/jobs and aggregate admin
 status, not global bucket probes. Real provider conditional-write support and live
 Swarm/gateway acceptance still need a dedicated operator environment. See
 [verification](verification.md) for completed automated and browser checks.
+
+## Public sharing
+
+`SHARE_ORIGIN` enables read-only public capabilities on a hostname distinct from
+`ORIGIN` (for example `https://shared-notes.example.com`). Public routing happens
+before gateway verification and ignores proxy identity. Only `/s/*` and GET/HEAD
+static assets belong on that host; management, callback, admin and health routes
+return 404 there. Keep the public host outside the gateway origin allowlist.
+
+The durable `shares` table (migration 00013) binds a random 256-bit capability to
+an owner and notebook ID, plus an optional Markdown relative key. Empty keys
+share the entire book, including future content. Book kind is immutable and
+selects only `notes/` or `diagrams/`, even where both mappings share a physical
+S3 prefix. PostgreSQL composite foreign keys enforce book ownership and cascade
+shares on mapping deletion. Renaming a book retains its shares; recreating a
+mapping at the same name/location does not restore them. Links are live,
+path-bound views, not snapshots: replacement/restoration at the same path changes
+what recipients see. Scope, password and expiration changes require a new link.
+Share records, password hashes and per-share signing keys belong in backups and
+survive rebuilding the disposable content index. No new S3 objects or secrets
+volumes are introduced.
+
+Signed-in users create links at `POST /shares` with `notebook`, optional `key`,
+optional `password` and optional positive whole `minutes`. `/shares` lists all
+owned links, including expired ones, with optional book filtering and pagination.
+`POST /shares/{id}/revoke` requires owner authentication and `confirm=on`.
+Book sharing controls and saved-object Share actions prefill the form. Sharing
+and revocation are available on read-only connections; share listing never opens
+S3. Creation of an individual share verifies its current object exists.
+
+Public routes are GET/HEAD `/s/{id}`, `/s/{id}/download?key=...`,
+`/s/{id}/attachment?key=<note.md>/<filename>` and POST `/s/{id}/unlock`.
+Only the capability lookup is unscoped. All later settings/index/storage reads
+use the persisted owner/book, never caller identity or a caller-selected book.
+Every public request queries PostgreSQL for current capability/expiry; there is
+no authorization or credential snapshot cache, NATS grant or affinity requirement.
+New requests after committed revocation fail on every replica. In-flight requests
+may finish. PostgreSQL outages fail closed. Managed storage retains its current
+settings locks, crypt handling, egress guards and bounded reads.
+
+Optional passwords use bcrypt (maximum 72 UTF-8 bytes). Unlock requires the exact
+public Origin and a bounded form. Each process permits two concurrent checks,
+with two attempts per second and burst five. A per-share HMAC key signs host-only,
+HttpOnly, SameSite=Lax cookies scoped to that capability; HTTPS adds Secure.
+Sessions last at most 12 hours or the share deadline, and work across replicas
+and restarts. Expiration is checked on every route, including unlock/downloads
+with a valid cookie. Expired records remain visible until revoked.
+
+Public notebooks have paginated indexed title/text search and exact tag filtering;
+diagram books add type filtering. Lists are eventually consistent during indexing
+or rebuild, but direct readers always fetch authoritative S3 content. Personal
+pins, owner identity and management controls are omitted. Safe Markdown rewrites
+attachments into the current capability. Relative links can reach other notes
+only inside a whole-notebook share; single-note links cannot expand their scope.
+Attachments require their authoritative parent note to exist, excluding orphans.
+Only byte-sniffed raster images render inline; other files download as attachments.
+Downloads support HTTP ranges within the existing bounded attachment limit.
+The reader lists up to 100 indexed attachments, like the private reader.
+
+Raw Markdown downloads include custom front matter, as disclosed on creation.
+Diagram viewers reuse the opaque sandboxed local Mermaid renderer; source and
+valid SVG exports stay in the browser. Main-page CSP and SVG isolation remain
+unchanged. Public HTML is no-store/noindex; only password-free shares publish
+Open Graph titles, including direct content links. Password-protected shares omit
+preview metadata even after unlock. External apps can retain fetched previews.
+Capability URLs are credentials: do not log raw URLs or send referrers off-origin.

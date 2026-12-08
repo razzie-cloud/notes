@@ -77,3 +77,17 @@ func TestLoadBrokerTokenAndTrustFlags(t *testing.T) {
 		t.Fatal("unreadable token must fail startup")
 	}
 }
+
+func TestShareOrigin(t *testing.T) {
+	for _, bad := range []string{"https://localhost:9000", "http://LOCALHOST:9001", "https://shared.test/", "https://user@shared.test", "https://shared.test?", "https://shared.test#", "ftp://shared.test", "https://shared.test/path"} {
+		m := values()
+		m["SHARE_ORIGIN"] = bad
+		if _, err := load(m); err == nil {
+			t.Errorf("accepted %q", bad)
+		}
+	}
+	c, err := load(values(), "--share-origin", "https://shared.test")
+	if err != nil || c.ShareOrigin != "https://shared.test" {
+		t.Fatal(c, err)
+	}
+}
