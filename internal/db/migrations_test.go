@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
+	"github.com/razzie-cloud/notes/internal/store"
 	"github.com/razzie-cloud/notes/internal/testutil"
 )
 
@@ -20,17 +21,22 @@ func TestPhysicalWriteVersionsMigration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = provider.DownTo(ctx, 5); err != nil {
-		t.Fatal(err)
-	}
 	fixture, cfg := testutil.ObjectStore(t)
 	registry, n := testutil.Attach(t, pool, fixture, cfg, testutil.Owner, "migration", true, "preserved secret")
-	s, _, err := registry.Open(ctx, n.Owner, n.ID)
+	c, err := registry.Repo.Credentials(ctx, n.Owner, n.ConnectionID)
 	if err != nil {
 		t.Fatal(err)
 	}
+	s, closeStorage, err := registry.Direct(c, n, store.Secrets{Password: "preserved secret"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeStorage()
 	key := n.Owner + "/notes/preserved.md"
 	if _, err = s.Put(ctx, key, []byte("# Preserved S3"), "*", "text/markdown"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = provider.DownTo(ctx, 5); err != nil {
 		t.Fatal(err)
 	}
 	exec := func(query string, args ...any) {
@@ -84,7 +90,7 @@ func TestPhysicalWriteVersionsMigration(t *testing.T) {
 			t.Fatal(got, err)
 		}
 	}
-	if _, err = provider.Up(ctx); err != nil {
+	if _, err = provider.UpTo(ctx, 6); err != nil {
 		t.Fatal(err)
 	}
 	count(0)
@@ -112,7 +118,7 @@ func TestPhysicalWriteVersionsMigration(t *testing.T) {
 		t.Fatal("downgrade did not restore notebook FK")
 	}
 	exec(`INSERT INTO object_write_versions(scope,owner,key,revision,present) VALUES($1,$2,$3,$4,true)`, n.ID, n.Owner, key, revision)
-	if _, err = provider.Up(ctx); err != nil {
+	if _, err = provider.UpTo(ctx, 6); err != nil {
 		t.Fatal(err)
 	}
 	count(0)
@@ -121,7 +127,7 @@ func TestPhysicalWriteVersionsMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 	count(1)
-	c, err := registry.Repo.Connection(ctx, n.Owner, n.ConnectionID)
+	c, err = registry.Repo.Connection(ctx, n.Owner, n.ConnectionID)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -28,7 +28,7 @@ func (a *App) pinNote(w http.ResponseWriter, r *http.Request) {
 	}
 	if pinned == "true" {
 		result, err := a.Engine.Pool.Exec(r.Context(), `INSERT INTO pinned_notes(notebook_id,owner,key)
- SELECT scope,owner,relative_key FROM objects WHERE scope=$1 AND owner=$2 AND kind='notes' AND relative_key=$3
+ SELECT scope,owner,relative_key FROM objects WHERE scope=$1 AND owner=$2 AND kind IN ('notes','diagrams') AND relative_key=$3
  ON CONFLICT(notebook_id,owner,key) DO UPDATE SET key=EXCLUDED.key`, bookID, owner(r), key)
 		if err != nil {
 			a.fail(w, r, err)
@@ -51,6 +51,11 @@ func (a *App) pinNote(w http.ResponseWriter, r *http.Request) {
 			query.Set(name, value)
 		}
 	}
+	if r.PostForm.Get("diagrams") == "true" {
+		destination.Path = "/diagrams"
+		query.Set("notebook", bookID)
+		query.Set("type", r.PostForm.Get("type"))
+	}
 	destination.RawQuery = query.Encode()
 	if r.Header.Get("HX-Request") != "true" {
 		http.Redirect(w, r, destination.String(), http.StatusSeeOther)
@@ -58,5 +63,9 @@ func (a *App) pinNote(w http.ResponseWriter, r *http.Request) {
 	}
 	viewRequest := r.Clone(r.Context())
 	viewRequest.Method, viewRequest.URL = http.MethodGet, destination
-	a.notebook((*App).home)(w, viewRequest)
+	if destination.Path == "/diagrams" {
+		a.notebook((*App).diagramsPage)(w, viewRequest)
+	} else {
+		a.notebook((*App).home)(w, viewRequest)
+	}
 }

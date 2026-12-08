@@ -41,6 +41,7 @@ func (ObjectArgs) InsertOpts() river.InsertOpts {
 }
 
 type Engine struct {
+	ContentKind   string
 	Pool          *pgxpool.Pool
 	Registry      *storage.Registry
 	Storage       storage.Store
@@ -78,7 +79,7 @@ func (e *Engine) Bind(ctx context.Context, owner, id string) (*Engine, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Engine{Pool: e.Pool, Registry: e.Registry, Storage: objectStore, Client: e.Client, Owner: owner, Scope: n.ID, Prefix: "", MaxNoteBytes: e.MaxNoteBytes}, nil
+	return &Engine{Pool: e.Pool, Registry: e.Registry, Storage: objectStore, Client: e.Client, Owner: owner, Scope: n.ID, ContentKind: n.ContentKind(), Prefix: "", MaxNoteBytes: e.MaxNoteBytes}, nil
 }
 func (e *Engine) target(ctx context.Context, id string) (*Engine, error) {
 	n, err := e.Registry.Repo.Target(ctx, id)
@@ -264,7 +265,7 @@ func (e *Engine) ScanPage(ctx context.Context) (bool, error) {
 		}
 		keys := []string{}
 		for _, object := range page.Objects {
-			if _, _, _, _, ok := storage.Split(e.Prefix, object.Key); !ok {
+			if _, kind, _, _, ok := storage.Split(e.Prefix, object.Key); !ok || !e.accepts(kind) {
 				continue
 			}
 			keys = append(keys, object.Key)
@@ -328,7 +329,7 @@ func (e *Engine) ScanPage(ctx context.Context) (bool, error) {
 // serializes per key. A conditional GET and final HEAD prevent LIST/GET races.
 func (e *Engine) Index(ctx context.Context, key string) error {
 	owner, kind, relative, note, ok := storage.Split(e.Prefix, key)
-	if !ok || owner != e.Owner {
+	if !ok || owner != e.Owner || !e.accepts(kind) {
 		return nil
 	}
 	tx, err := db.ObjectLock(ctx, e.Pool, e.Scope, key)
@@ -358,7 +359,7 @@ func (e *Engine) Index(ctx context.Context, key string) error {
 	var d Document
 	d.Tags = []string{}
 	parseError := ""
-	if kind == "notes" {
+	if kind == "notes" || kind == "diagrams" {
 		if meta.Size > e.MaxNoteBytes {
 			parseError = "note exceeds indexing limit"
 			d.Title = relative
@@ -389,15 +390,25 @@ func (e *Engine) Index(ctx context.Context, key string) error {
 	if !current.Equal(meta) {
 		return storage.ErrConflict
 	}
+	if kind != "diagrams" {
+		d.Diagram = ""
+	}
 	var created any
 	if !d.Created.IsZero() {
 		created = d.Created
 	}
-	_, err = tx.Exec(ctx, `INSERT INTO objects(scope,owner,key,kind,relative_key,note_key,etag,version_id,size,modified,content_type,stable_id,title,body,tags,created,index_error)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
- ON CONFLICT(scope,key) DO UPDATE SET owner=EXCLUDED.owner,kind=EXCLUDED.kind,relative_key=EXCLUDED.relative_key,note_key=EXCLUDED.note_key,etag=EXCLUDED.etag,version_id=EXCLUDED.version_id,size=EXCLUDED.size,modified=EXCLUDED.modified,content_type=EXCLUDED.content_type,stable_id=EXCLUDED.stable_id,title=EXCLUDED.title,body=EXCLUDED.body,tags=EXCLUDED.tags,created=EXCLUDED.created,index_error=EXCLUDED.index_error,indexed_at=now()`, e.Scope, owner, key, kind, relative, note, meta.ETag, meta.Version, meta.Size, meta.Modified, meta.ContentType, d.ID, d.Title, d.Body, d.Tags, created, parseError)
+	_, err = tx.Exec(ctx, `INSERT INTO objects(scope,owner,key,kind,relative_key,note_key,etag,version_id,size,modified,content_type,stable_id,title,body,tags,created,index_error,diagram_type)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
+ ON CONFLICT(scope,key) DO UPDATE SET owner=EXCLUDED.owner,kind=EXCLUDED.kind,relative_key=EXCLUDED.relative_key,note_key=EXCLUDED.note_key,etag=EXCLUDED.etag,version_id=EXCLUDED.version_id,size=EXCLUDED.size,modified=EXCLUDED.modified,content_type=EXCLUDED.content_type,stable_id=EXCLUDED.stable_id,title=EXCLUDED.title,body=EXCLUDED.body,tags=EXCLUDED.tags,created=EXCLUDED.created,index_error=EXCLUDED.index_error,diagram_type=EXCLUDED.diagram_type,indexed_at=now()`, e.Scope, owner, key, kind, relative, note, meta.ETag, meta.Version, meta.Size, meta.Modified, meta.ContentType, d.ID, d.Title, d.Body, d.Tags, created, parseError, d.Diagram)
 	if err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
+}
+
+func (e *Engine) accepts(kind string) bool {
+	if e.ContentKind == "diagrams" {
+		return kind == "diagrams"
+	}
+	return kind == "notes" || kind == "attachments"
 }

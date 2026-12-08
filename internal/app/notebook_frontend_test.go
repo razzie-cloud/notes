@@ -35,6 +35,14 @@ func TestNotebookSettingsPresentation(t *testing.T) {
 				t.Fatal(err)
 			}
 			html := out.String()
+			for _, want := range []string{`class="sidebar-add" href="/notebooks?notebook=new"`, `class="sidebar-add" href="/diagram-books?notebook=new"`, `aria-label="Add notebook"`, `aria-label="Add diagram book"`} {
+				if !strings.Contains(html, want) {
+					t.Fatal("missing sidebar action", want)
+				}
+			}
+			if strings.Count(html, `id="notebook-list-feedback"`) != 1 {
+				t.Fatal("missing or duplicate dialog-loading feedback")
+			}
 			hasForm := strings.Contains(html, "data-notebook-form")
 			if hasForm != (!tc.populated || tc.explicit) {
 				t.Fatalf("form visibility: %s", html)
@@ -106,6 +114,26 @@ func TestNotebookErrorsKeepDraftInBrowser(t *testing.T) {
 		html := out.Body.String()
 		if out.Code != 409 || out.Header().Get("HX-Retarget") != want || !strings.Contains(html, `role="alert"`) || strings.Contains(html, "<form") || strings.Contains(html, "submitted-secret") {
 			t.Fatalf("invalid error: %d %s", out.Code, html)
+		}
+	}
+}
+
+func TestNotebookConflictMessages(t *testing.T) {
+	a, err := New(config.Config{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		err  error
+		want string
+	}{{store.ErrBookNameExists, "A book of this type already has that name"}, {store.ErrPrefixOverlap, "This S3 bucket/prefix overlaps another book"}} {
+		r := httptest.NewRequest("POST", "/notebooks", nil)
+		r.Header.Set("HX-Request", "true")
+		r.Header.Set("HX-Target", "notebook-feedback")
+		w := httptest.NewRecorder()
+		a.fail(w, r, tc.err)
+		if w.Code != 409 || !strings.Contains(w.Body.String(), tc.want) || w.Header().Get("HX-Retarget") != "#notebook-feedback" {
+			t.Fatal(w.Code, w.Body.String())
 		}
 	}
 }

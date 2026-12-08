@@ -15,45 +15,59 @@ import (
 
 func (a *App) notebook(fn func(*App, http.ResponseWriter, *http.Request)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		books, e := a.Repo.Notebooks(r.Context(), owner(r))
-		if e != nil {
-			a.fail(w, r, e)
+		books, err := a.Repo.Notebooks(r.Context(), owner(r))
+		if err != nil {
+			a.fail(w, r, err)
 			return
+		}
+		want := "notes"
+		if strings.HasPrefix(r.URL.Path, "/diagrams") || strings.HasPrefix(r.URL.Path, "/v1/diagrams") {
+			want = "diagrams"
+		}
+		if r.URL.Path == "/" || strings.HasPrefix(r.URL.Path, "/v1/admin/") {
+			want = ""
+		}
+		candidates := []store.Notebook{}
+		for _, book := range books {
+			if want == "" || book.ContentKind() == want {
+				candidates = append(candidates, book)
+			}
 		}
 		id := r.URL.Query().Get("notebook")
 		if id == "" {
-			if len(books) == 0 {
-				if r.Method == "GET" && r.URL.Path == "/" {
-					connections, e := a.Repo.Connections(r.Context(), owner(r))
-					if e != nil {
-						a.fail(w, r, e)
+			if len(candidates) == 0 {
+				if r.Method == "GET" && (r.URL.Path == "/" || r.URL.Path == "/diagrams") {
+					connections, err := a.Repo.Connections(r.Context(), owner(r))
+					if err != nil {
+						a.fail(w, r, err)
 						return
 					}
-					a.render(w, r, View{StorageNeeded: true, Connections: connections}, 200)
+					child := &App{identityVerifier: a.identityVerifier, Config: a.Config, Engine: a.Engine, Repo: a.Repo, templates: a.templates, Notebooks: books}
+					child.render(w, r, View{StorageNeeded: want != "diagrams", Diagrams: want == "diagrams", DiagramSetup: want == "diagrams", Connections: connections}, 200)
 				} else {
-					localizedError(w, r, "Add a notebook at /notebooks first", 409)
+					localizedError(w, r, "Add a book first", 409)
 				}
 				return
 			}
-			if len(books) > 1 && strings.HasPrefix(r.URL.Path, "/v1/") {
+			if len(candidates) > 1 && strings.HasPrefix(r.URL.Path, "/v1/") {
 				http.Error(w, "Select a notebook with ?notebook=<id>", 400)
 				return
 			}
-			for _, book := range books {
+			id = candidates[0].ID
+			for _, book := range candidates {
 				if book.Default {
 					id = book.ID
 					break
 				}
 			}
 		}
-		bound, e := a.Engine.Bind(r.Context(), owner(r), id)
-		if e != nil {
-			a.fail(w, r, e)
+		n, err := a.Repo.Notebook(r.Context(), owner(r), id)
+		if err != nil {
+			a.fail(w, r, err)
 			return
 		}
-		n, e := a.Repo.Notebook(r.Context(), owner(r), id)
-		if e != nil {
-			a.fail(w, r, e)
+		if want != "" && n.ContentKind() != want {
+			a.fail(w, r, store.ErrNotFound)
 			return
 		}
 		for _, book := range books {
@@ -62,9 +76,14 @@ func (a *App) notebook(fn func(*App, http.ResponseWriter, *http.Request)) http.H
 				break
 			}
 		}
-		c, e := a.Repo.Connection(r.Context(), owner(r), n.ConnectionID)
-		if e != nil {
-			a.fail(w, r, e)
+		bound, err := a.Engine.Bind(r.Context(), owner(r), id)
+		if err != nil {
+			a.fail(w, r, err)
+			return
+		}
+		c, err := a.Repo.Connection(r.Context(), owner(r), n.ConnectionID)
+		if err != nil {
+			a.fail(w, r, err)
 			return
 		}
 		child := &App{identityVerifier: a.identityVerifier, Config: a.Config, Engine: bound, Repo: a.Repo, templates: a.templates, Notebook: n, Notebooks: books, Writable: n.Writable(c)}
@@ -88,8 +107,14 @@ func (a *App) makeDefaultNotebook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	destination := &url.URL{Path: "/notebooks"}
-	if r.PostForm.Get("return_to") == "library" {
+	if r.PostForm.Get("return_to") == "diagram-books" {
+		destination.Path = "/diagram-books"
+	}
+	if r.PostForm.Get("return_to") == "library" || r.PostForm.Get("return_to") == "diagram-library" {
 		destination.Path = "/"
+		if r.PostForm.Get("return_to") == "diagram-library" {
+			destination.Path = "/diagrams"
+		}
 		query := url.Values{"notebook": {id}}
 		for _, key := range []string{"q", "tag", "offset"} {
 			if value := r.PostForm.Get(key); value != "" {
@@ -108,7 +133,9 @@ func (a *App) makeDefaultNotebook(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("HX-Retarget", "#app-layout")
 	w.Header().Set("HX-Reswap", "outerHTML")
 	w.Header().Set("HX-Reselect", "#app-layout")
-	if destination.Path == "/" {
+	if destination.Path == "/diagrams" {
+		a.notebook((*App).diagramsPage)(w, viewRequest)
+	} else if destination.Path == "/" {
 		a.notebook((*App).home)(w, viewRequest)
 	} else {
 		a.notebooksPage(w, viewRequest)
@@ -296,6 +323,7 @@ func (a *App) saveNotebook(w http.ResponseWriter, r *http.Request) {
 			a.fail(w, r, store.ErrConflict)
 			return
 		}
+		r.PostForm.Set("kind", n.ContentKind())
 		n.Name = strings.TrimSpace(r.PostForm.Get("name"))
 		n.ReadOnly = checked(r, "read_only")
 		if !store.ValidName(n.Name) {
@@ -309,7 +337,11 @@ func (a *App) saveNotebook(w http.ResponseWriter, r *http.Request) {
 		notebookSaved(w, r)
 		return
 	}
-	n := store.Notebook{Owner: owner(r), Name: strings.TrimSpace(r.PostForm.Get("name")), ConnectionID: r.PostForm.Get("connection_id"), Bucket: strings.TrimSpace(r.PostForm.Get("bucket")), Prefix: strings.TrimSuffix(strings.TrimSpace(r.PostForm.Get("prefix")), "/"), ReadOnly: checked(r, "read_only"), Encrypted: checked(r, "encrypted"), FilenameEncryption: r.PostForm.Get("filename_encryption"), FilenameEncoding: r.PostForm.Get("filename_encoding"), DirectoryEncryption: checked(r, "directory_encryption"), Suffix: r.PostForm.Get("suffix")}
+	n := store.Notebook{Kind: r.PostForm.Get("kind"), Owner: owner(r), Name: strings.TrimSpace(r.PostForm.Get("name")), ConnectionID: r.PostForm.Get("connection_id"), Bucket: strings.TrimSpace(r.PostForm.Get("bucket")), Prefix: strings.TrimSuffix(strings.TrimSpace(r.PostForm.Get("prefix")), "/"), ReadOnly: checked(r, "read_only"), Encrypted: checked(r, "encrypted"), FilenameEncryption: r.PostForm.Get("filename_encryption"), FilenameEncoding: r.PostForm.Get("filename_encoding"), DirectoryEncryption: checked(r, "directory_encryption"), Suffix: r.PostForm.Get("suffix")}
+	if n.Kind != "" && n.Kind != "notes" && n.Kind != "diagrams" {
+		a.notebookValidation(w, r, "Invalid book type")
+		return
+	}
 	if !store.ValidName(n.Name) || (n.Prefix != "" && !storage.Path(n.Prefix)) {
 		a.notebookValidation(w, r, "Enter a notebook name, bucket and safe relative prefix")
 		return
@@ -392,11 +424,20 @@ func (a *App) removeNotebook(w http.ResponseWriter, r *http.Request) {
 		localizedError(w, r, "Confirm removal of this mapping", 422)
 		return
 	}
+	n, err := a.Repo.Notebook(r.Context(), owner(r), r.PathValue("id"))
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
 	if e := a.Repo.RemoveNotebook(r.Context(), owner(r), r.PathValue("id"), revision(r)); e != nil {
 		a.fail(w, r, e)
 		return
 	}
-	http.Redirect(w, r, "/notebooks", 303)
+	destination := "/notebooks"
+	if n.IsDiagramBook() {
+		destination = "/diagram-books"
+	}
+	http.Redirect(w, r, destination, 303)
 }
 func (a *App) removeConnection(w http.ResponseWriter, r *http.Request) {
 	if !form(w, r) {
@@ -455,13 +496,17 @@ func (a *App) notebooksPage(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, err)
 		return
 	}
-	v := View{NotebooksPage: true, Connections: connections, Recoveries: recoveries,
-		EditNotebook: &store.Notebook{FilenameEncryption: "standard", FilenameEncoding: "base32", DirectoryEncryption: true, Suffix: ".bin"}}
+	diagramBooks := r.URL.Path == "/diagram-books"
+	v := View{DiagramBooks: diagramBooks, NotebooksPage: true, Connections: connections, Recoveries: recoveries,
+		EditNotebook: &store.Notebook{Kind: map[bool]string{true: "diagrams", false: "notes"}[diagramBooks], FilenameEncryption: "standard", FilenameEncoding: "base32", DirectoryEncryption: true, Suffix: ".bin"}}
 	byID := make(map[string]store.Connection, len(connections))
 	for _, c := range connections {
 		byID[c.ID] = c
 	}
 	for _, n := range books {
+		if n.IsDiagramBook() != diagramBooks {
+			continue
+		}
 		c := byID[n.ConnectionID]
 		v.NotebookCards = append(v.NotebookCards, NotebookCard{Notebook: n, ConnectionName: c.Name, ConnectionReadOnly: c.ReadOnly, EffectiveReadOnly: !n.Writable(c)})
 	}
@@ -483,6 +528,10 @@ func (a *App) notebooksPage(w http.ResponseWriter, r *http.Request) {
 			a.fail(w, r, err)
 			return
 		}
+		if n.IsDiagramBook() != diagramBooks {
+			a.fail(w, r, store.ErrNotFound)
+			return
+		}
 		v.EditNotebook = &n
 		v.NotebookConnection = byID[n.ConnectionID]
 	}
@@ -490,7 +539,7 @@ func (a *App) notebooksPage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) renderNotebooks(w http.ResponseWriter, r *http.Request, v View, books []store.Notebook) {
-	if r.Header.Get("HX-Request") == "true" && r.Header.Get("HX-Target") == "notebook-dialog-content" && len(v.Connections) > 0 {
+	if r.Header.Get("HX-Request") == "true" && r.Header.Get("HX-Target") == "notebook-dialog-content" {
 		v.NotebookDialog = true
 		v.OwnerID = owner(r)
 		a.renderHTML(w, r, "notebook-dialog", v, http.StatusOK)
@@ -501,11 +550,15 @@ func (a *App) renderNotebooks(w http.ResponseWriter, r *http.Request, v View, bo
 }
 
 func notebookSaved(w http.ResponseWriter, r *http.Request) {
+	destination := "/notebooks"
+	if r.PostForm.Get("kind") == "diagrams" {
+		destination = "/diagram-books"
+	}
 	if r.Header.Get("HX-Request") == "true" {
-		w.Header().Set("HX-Location", `{"path":"/notebooks","target":"#app-layout","select":"#app-layout","swap":"outerHTML"}`)
+		w.Header().Set("HX-Location", `{"path":"`+destination+`","target":"#app-layout","select":"#app-layout","swap":"outerHTML"}`)
 		return
 	}
-	http.Redirect(w, r, "/notebooks", http.StatusSeeOther)
+	http.Redirect(w, r, destination, http.StatusSeeOther)
 }
 
 // Keep drafts and crypt passwords in the browser. Only safe feedback is returned.

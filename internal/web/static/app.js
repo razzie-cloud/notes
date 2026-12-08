@@ -35,8 +35,8 @@
     const editor = document.getElementById("editor");
     // A native explicit save renders its result at the POST URL. Give that
     // editor a reloadable GET URL before it becomes an HTMX history entry.
-    if (editor && location.pathname === "/save") {
-      const url = new URL("/edit", location.href);
+    if (editor && ["/save", "/diagrams/save"].includes(location.pathname)) {
+      const url = new URL(editor.dataset.diagram ? "/diagrams/edit" : "/edit", location.href);
       url.search = new URLSearchParams({ notebook: document.getElementById("main").dataset.notebook, key: editor.elements.key.value });
       history.replaceState(history.state, "", url);
       currentURL = location.href;
@@ -63,7 +63,13 @@
     byID("save-feedback").scrollIntoView({ block: "nearest" });
   }
   function renderFiles(active) {
-    if (state !== active || !byID("pending-list")) return;
+    if (state !== active) return;
+    if (active.editor.dataset.diagram) {
+      if (byID("save-note")) byID("save-note").textContent = notesText(active.busy ? "saving" : "saveDiagram");
+      if (!active.busy) byID("draft-status").textContent = notesText(active.noteDirty ? "unsavedChanges" : "explicitSaveDiagram");
+      return;
+    }
+    if (!byID("pending-list")) return;
     byID("pending-list").replaceChildren();
     for (const item of active.files) {
       const row = document.createElement("li");
@@ -122,6 +128,12 @@
     return url.href;
   }
   function requestError(status, upload = false) {
+    if (!upload && state?.editor.dataset.diagram) {
+      if (status === 412) return notesText("diagramRemoteChange");
+      if (status === 401) return notesText("diagramSessionUnverified");
+      if (status === 403) return notesText("diagramReadOnly");
+      return notesText("diagramSaveFailed");
+    }
     if (status === 401) return notesText("sessionDraftUnverified");
     if (status === 403) return notesText("accessUnavailable");
     if (status === 412) return upload ? notesText("attachmentExists") : notesText("remoteChange");
@@ -138,14 +150,16 @@
     active.editor.elements.etag.value = result.etag;
     active.editor.elements.front_matter.value = result.front_matter;
     active.editor.elements.key.readOnly = true;
+    if (active.editor.dataset.diagram && byID("diagram-notebook")) byID("diagram-notebook").disabled = true;
     active.noteDirty = false;
-    const url = new URL("/edit", location.href);
+    active.notebook = new URL(active.editor.action).searchParams.get("notebook");
+    const url = new URL(active.editor.dataset.diagram ? "/diagrams/edit" : "/edit", location.href);
     url.search = new URLSearchParams({ notebook: active.notebook, key: result.key });
     history.replaceState(history.state, "", url);
     currentURL = location.href;
     rendered = { position, url: currentURL };
-    document.querySelector(".page-heading h1").textContent = notesText("editNote");
-    document.querySelector('nav[aria-label="breadcrumb"] li:last-child').textContent = notesText("editNote");
+    document.querySelector(".page-heading h1").textContent = active.editor.dataset.diagram ? active.editor.elements.title.value : notesText("editNote");
+    document.querySelector('nav[aria-label="breadcrumb"] li:last-child').textContent = active.editor.dataset.diagram ? active.editor.elements.title.value : notesText("editNote");
     const title = active.editor.elements.title.value.trim();
     document.title = title ? notesText("noteTitle", {title}) : notesText("appTitle");
   }
@@ -211,6 +225,11 @@
     try {
       await saving;
       saved = true;
+      if (active.editor.dataset.diagram) {
+        active.dirty = false;
+        feedback(notesText("diagramSaved"), false);
+        return;
+      }
       const remaining = active.files.filter(item => !item.result);
       const total = remaining.reduce((sum, item) => sum + Math.max(1, item.file.size), 0);
       let completed = 0;
@@ -251,7 +270,7 @@
       if (state === active) {
         active.xhr = null;
         active.operation = null;
-        byID("upload-progress").hidden = true;
+        if (byID("upload-progress")) byID("upload-progress").hidden = true;
         busy(active, false);
       }
     }
@@ -328,7 +347,7 @@
     state.noteDirty = true;
     state.revision++;
     document.getElementById("draft-status").textContent = notesText("unsavedChanges");
-    if (event.target.name !== "content") return;
+    if (event.target.name !== "content" || state.editor.dataset.diagram) return;
     stopPreview();
     const active = state;
     const preview = document.getElementById("markdown-preview");

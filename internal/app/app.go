@@ -94,6 +94,7 @@ func (a *App) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /storage", a.storagePage)
 	mux.HandleFunc("GET /notebooks", a.notebooksPage)
+	mux.HandleFunc("GET /diagram-books", a.notebooksPage)
 	mux.HandleFunc("POST /connections", a.saveConnection)
 	mux.HandleFunc("POST /connections/{id}", a.saveConnection)
 	mux.HandleFunc("POST /connections/{id}/delete", a.removeConnection)
@@ -102,8 +103,15 @@ func (a *App) Handler() http.Handler {
 	mux.HandleFunc("POST /notebooks/{id}/delete", a.removeNotebook)
 	mux.HandleFunc("POST /notebooks/{id}/default", a.makeDefaultNotebook)
 	mux.HandleFunc("POST /pins", a.pinNote)
+	mux.HandleFunc("GET /diagrams", a.notebook((*App).diagramsPage))
+	mux.HandleFunc("GET /diagrams/edit", a.notebook((*App).editDiagram))
+	mux.HandleFunc("POST /diagrams/save", a.notebook((*App).save))
+	mux.HandleFunc("POST /diagrams/delete", a.notebook((*App).deleteForm))
 	mux.HandleFunc("GET /recovery/{id}", a.recovery)
 
+	mux.HandleFunc("GET /v1/diagrams/{key...}", a.notebook((*App).read))
+	mux.HandleFunc("PUT /v1/diagrams/{key...}", a.notebook((*App).write))
+	mux.HandleFunc("DELETE /v1/diagrams/{key...}", a.notebook((*App).remove))
 	mux.HandleFunc("GET /v1/notes", a.notebook((*App).list))
 	mux.HandleFunc("GET /v1/notes/{key...}", a.notebook((*App).read))
 	mux.HandleFunc("PUT /v1/notes/{key...}", a.notebook((*App).write))
@@ -131,7 +139,7 @@ func (a *App) Handler() http.Handler {
 		// Ordinary HTML form navigations need their same-origin Origin header.
 		w.Header().Set("Referrer-Policy", "same-origin")
 		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; img-src 'self'; script-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; img-src 'self' blob:; frame-src 'self'; script-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
 		if r.URL.Path == "/healthz" || r.URL.Path == "/readyz" {
 			if r.Method != "GET" && r.Method != "HEAD" {
 				w.WriteHeader(405)
@@ -197,6 +205,12 @@ func (a *App) fail(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, store.ErrReadOnly):
 		status = 403
 		msg = "This notebook or its connection is read-only"
+	case errors.Is(err, store.ErrPrefixOverlap):
+		status = 409
+		msg = "This S3 bucket/prefix overlaps another book. Choose a separate bucket or a non-overlapping prefix."
+	case errors.Is(err, store.ErrBookNameExists):
+		status = 409
+		msg = "A book of this type already has that name. Choose another name."
 	case errors.Is(err, store.ErrConflict):
 		status = 409
 		msg = "Connection or notebook settings changed, name exists, or prefixes overlap"
@@ -238,6 +252,9 @@ func (a *App) logFailure(w http.ResponseWriter, r *http.Request, err error) {
 func (a *App) objectKey(r *http.Request) (key, kind string, err error) {
 	relative := r.PathValue("key")
 	kind = "notes"
+	if strings.HasPrefix(r.URL.Path, "/v1/diagrams/") {
+		kind = "diagrams"
+	}
 	if strings.HasPrefix(r.URL.Path, "/v1/attachments/") {
 		kind = "attachments"
 	}
@@ -264,7 +281,7 @@ func (a *App) read(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("ETag", m.Validator())
 	w.Header().Set("X-S3-Version-ID", m.Version)
-	if kind == "notes" {
+	if kind == "notes" || kind == "diagrams" {
 		w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
 	} else if r.URL.Query().Get("inline") == "1" {
 		// Sniff bytes rather than trusting an attachment's name or stored MIME type.
@@ -330,7 +347,7 @@ func (a *App) write(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, storage.ErrTooLarge)
 		return
 	}
-	if kind == "notes" {
+	if kind == "notes" || kind == "diagrams" {
 		if _, e = index.Parse(key, b); e != nil {
 			http.Error(w, e.Error(), 422)
 			return
@@ -541,6 +558,12 @@ func (a *App) rebuild(w http.ResponseWriter, r *http.Request) {
 }
 
 type View struct {
+	DiagramBooks, DiagramSetup   bool
+	Diagrams                     bool
+	DiagramType, DiagramNotebook string
+	DiagramItems                 []DiagramCard
+	DiagramCount                 int
+	DiagramTypes                 []DiagramType
 	web.Language
 	AccountURL                                             string
 	LandingOrigin                                          string
@@ -598,11 +621,11 @@ func (a *App) render(w http.ResponseWriter, r *http.Request, v View, status int)
 	if v.User == "" {
 		v.User = requestLanguage(r).T("Your account")
 	}
-	if v.Editing && !v.Metadata {
+	if v.Editing && !v.Metadata && !v.Diagrams {
 		editorFields(&v)
 	}
 	v.DraftFailed = v.Editing && status >= 400
-	if v.Editing {
+	if v.Editing && !v.Diagrams {
 		v.Rendered = renderMarkdown(v.Body, a.Notebook.ID, v.Key)
 	}
 	if a.Notebook.ID != "" {
@@ -612,7 +635,7 @@ func (a *App) render(w http.ResponseWriter, r *http.Request, v View, status int)
 			a.fail(w, r, err)
 			return
 		}
-		if v.Editing && v.ETag != "*" {
+		if v.Editing && !v.Diagrams && v.ETag != "*" {
 			v.Attachments, err = a.attachmentList(r, v.Key)
 			// Supplemental attachment/index failures must not discard a draft or
 			// turn a completed S3 save into a failed response.
@@ -650,9 +673,14 @@ func (a *App) render(w http.ResponseWriter, r *http.Request, v View, status int)
 			}
 		}
 	}
+	v.DiagramTypes = diagramTypes
 	a.renderHTML(w, r, "page", v, status)
 }
 func (a *App) home(w http.ResponseWriter, r *http.Request) {
+	if a.Notebook.IsDiagramBook() {
+		a.diagramsPage(w, r)
+		return
+	}
 	n, e := a.notes(r)
 	if e != nil {
 		a.fail(w, r, e)
@@ -690,7 +718,19 @@ func (a *App) save(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v := View{Editing: true, Key: r.PostForm.Get("key"), Content: r.PostForm.Get("content"), ETag: r.PostForm.Get("etag")}
-	if r.PostForm.Get("metadata") == "on" {
+	v.Diagrams = r.URL.Path == "/diagrams/save"
+	v.DiagramType = r.PostForm.Get("diagram_type")
+	if v.Diagrams {
+		v.Metadata = true
+		v.Title, v.TagsText, v.Body, v.FrontMatter = r.PostForm.Get("title"), r.PostForm.Get("tags"), v.Content, r.PostForm.Get("front_matter")
+		content, err := composeDiagram(v.FrontMatter, v.Body, v.Title, v.TagsText, v.DiagramType)
+		if err != nil {
+			v.Message = "Check the diagram title, type and metadata. Your draft is preserved below."
+			a.saveResponse(w, r, v, 422)
+			return
+		}
+		v.Content = content
+	} else if r.PostForm.Get("metadata") == "on" {
 		v.Metadata = true
 		v.Title, v.TagsText, v.Body, v.FrontMatter = r.PostForm.Get("title"), r.PostForm.Get("tags"), v.Content, r.PostForm.Get("front_matter")
 		content, err := composeMarkdown(v.FrontMatter, v.Body, v.Title, v.TagsText)
@@ -701,7 +741,11 @@ func (a *App) save(w http.ResponseWriter, r *http.Request) {
 		}
 		v.Content = content
 	}
-	key := a.Engine.Prefix + owner(r) + "/notes/" + v.Key
+	namespace := "notes"
+	if v.Diagrams {
+		namespace = "diagrams"
+	}
+	key := a.Engine.Prefix + owner(r) + "/" + namespace + "/" + v.Key
 	if _, _, _, _, ok := storage.Split(a.Engine.Prefix, key); !ok {
 		a.fail(w, r, storage.ErrPath)
 		return
@@ -736,10 +780,16 @@ func (a *App) save(w http.ResponseWriter, r *http.Request) {
 		if errors.Is(e, storage.ErrConflict) {
 			status = 412
 			v.Message = "This note changed elsewhere. Your draft is preserved below. Open the current note in another tab and compare before saving."
+			if v.Diagrams {
+				v.Message = "This diagram changed elsewhere. Your draft is preserved below. Open the current diagram in another tab and compare before saving."
+			}
 		}
 	} else {
 		v.ETag = m.Validator()
 		v.Message = "Saved. Search and attachments update in the background."
+		if v.Diagrams {
+			v.Message = "Diagram saved. Search updates in the background."
+		}
 	}
 	if status == 503 {
 		a.logFailure(w, r, e)
@@ -768,7 +818,11 @@ func (a *App) deleteForm(w http.ResponseWriter, r *http.Request) {
 		localizedError(w, r, "Invalid form", 400)
 		return
 	}
-	key := a.Engine.Prefix + owner(r) + "/notes/" + r.PostForm.Get("key")
+	namespace := "notes"
+	if r.URL.Path == "/diagrams/delete" {
+		namespace = "diagrams"
+	}
+	key := a.Engine.Prefix + owner(r) + "/" + namespace + "/" + r.PostForm.Get("key")
 	if _, _, _, _, ok := storage.Split(a.Engine.Prefix, key); !ok {
 		a.fail(w, r, storage.ErrPath)
 		return
@@ -782,7 +836,11 @@ func (a *App) deleteForm(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, e)
 		return
 	}
-	http.Redirect(w, r, "/?notebook="+url.QueryEscape(a.Notebook.ID), 303)
+	destination := "/?notebook=" + url.QueryEscape(a.Notebook.ID)
+	if r.URL.Path == "/diagrams/delete" {
+		destination = "/diagrams?notebook=" + url.QueryEscape(a.Notebook.ID)
+	}
+	http.Redirect(w, r, destination, 303)
 }
 func (a *App) upload(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, a.Config.MaxAttachmentBytes+8192)

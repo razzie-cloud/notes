@@ -11,6 +11,7 @@ import (
 )
 
 type Document struct {
+	Diagram string    `yaml:"-"`
 	ID      string    `yaml:"id"`
 	Title   string    `yaml:"title"`
 	Tags    []string  `yaml:"tags"`
@@ -43,8 +44,18 @@ func Parse(key string, b []byte) (Document, error) {
 		if end > 64<<10 {
 			return d, ValidationError("front matter exceeds limit")
 		}
-		if e := yaml.Unmarshal([]byte(text[4:end]), &d); e != nil {
+		// Read the new marker without rejecting legacy custom metadata that
+		// happens to use the same key with a different YAML shape.
+		var header struct {
+			*Document `yaml:",inline"`
+			Diagram   yaml.Node `yaml:"diagram"`
+		}
+		header.Document = &d
+		if e := yaml.Unmarshal([]byte(text[4:end]), &header); e != nil {
 			return d, ValidationError("invalid front matter")
+		}
+		if header.Diagram.Kind == yaml.ScalarNode && DiagramType(header.Diagram.Value) {
+			d.Diagram = header.Diagram.Value
 		}
 		text = text[end+closing:]
 	}

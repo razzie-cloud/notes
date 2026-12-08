@@ -1,5 +1,62 @@
 # Notes design concept
 
+## Diagrams proposal
+
+Open the library in [light](diagrams.html) or [dark](dark/diagrams.html),
+and the editor in [light](diagram-editor.html) or [dark](dark/diagram-editor.html).
+Screenshots: [library desktop](diagrams-desktop.png),
+[dark library desktop](dark/diagrams-desktop.png),
+[editor desktop](diagram-editor-desktop.png),
+[dark editor desktop](dark/diagram-editor-desktop.png),
+[library mobile](diagrams-mobile.png) and
+[editor mobile](diagram-editor-mobile.png).
+
+Diagrams is a separate destination directly below the notebook list, inside Notes.
+The library spans notebooks and offers notebook/type filters, title/tag search,
+personal pin controls and an empty-result state. Landscape cards occupy two
+note-width grid tracks, open across their whole surface, and retain independent
+notebook links and pin controls. Desktop shows two cards per row; narrower
+layouts show one. Cards have gold hover and keyboard-focus outlines.
+
+Each sample opens its matching source and authored SVG: flowcharts, sequence,
+ER, state and class diagrams. The editor offers title/notebook fields,
+diagram-specific insertion buttons, Ctrl+Space to focus suggestions, a syntax
+reference, preview zoom/Fit and an export dialog. New diagram offers starter
+templates. Source editing uses a native textarea as a stand-in for the proposed
+assisted editor. The preview is a **fixed local SVG**, not a live Mermaid runtime;
+source changes explicitly mark it as unchanged. No external assets are loaded.
+
+Following the reviewed scope, diagrams have **no attachments or checkpoint
+history** and use an explicit **Save diagram** action, like Notes. Save success,
+connection failure and conflict receipts use local HTMX GET fragments without
+submitted source values. Failed/conflicting saves retain the draft. Unsaved
+navigation prompts before leaving. Choosing Team archive demonstrates read-only
+source and disabled writes. All changes remain in the current tab and reset on
+reload. Export downloads current `.mmd` source or the fixed example `.svg`;
+the dialog identifies which content is exported.
+
+Serve from the parent with `go run scripts/serve.go`, then open
+`http://127.0.0.1:8765/notes/docs/mockups/diagrams.html`.
+These mockup pages remain separate from production templates, storage and APIs.
+
+Production now implements the reviewed design with live Mermaid rendering and
+conditional notebook saves; see the [reference](../architecture.md#diagrams) and
+[verification record](../verification.md#diagrams-2026-12-08). These mockup files
+retain their fixed SVG fixtures and simulated saves.
+
+Brave/Chromium passed all four pages at 320/390/768/1440 pixels (16 layouts),
+including loaded images, no page overflow, one primary heading and visible mobile
+identity/navigation. Interaction checks covered card surfaces/secondary links,
+gold keyboard outlines, pins/focus, filters/search/reset/empty state, all six
+source/preview fixtures, new starters, source insertion, retained drafts after
+failed/conflicting saves, successful save feedback, read-only controls, zoom/Fit,
+export dialog and theme links preserving the screen/query. All requests were
+local GETs with no submitted values, failed responses or browser/CSP errors.
+Eight screenshots were saved; representative light/dark desktop and mobile
+screenshots were visually inspected. Export file delivery, native leave-page
+dialogs, live Mermaid/CodeMirror, persistence, SSO/S3 and other browser engines
+were not acceptance-tested. Temporary browser/server fixtures were stopped.
+
 ## Notebook paper cards proposal
 
 Open the notebook redesign in [light](notebook-cards.html) or

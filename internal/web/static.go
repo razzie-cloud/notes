@@ -12,6 +12,11 @@ func ServeStatic(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, http.StatusText(http.StatusMethodNotAllowed), http.StatusMethodNotAllowed)
 		return
 	}
+	if r.URL.Path == "/static/diagram-render.html" {
+		// Only this opaque document accepts generated inline styles. It cannot
+		// access cookies/storage, fetch data, submit forms, or navigate its parent.
+		w.Header().Set("Content-Security-Policy", "sandbox allow-scripts; default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'none'; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'")
+	}
 	name := strings.TrimPrefix(r.URL.Path, "/static/")
 	if !fs.ValidPath(name) {
 		http.NotFound(w, r)

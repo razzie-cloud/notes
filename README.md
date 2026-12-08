@@ -1,8 +1,19 @@
 # Notes
 
-Private Markdown notes, tags, search and attachments for Razzie Cloud. Go service
+Private Markdown notes, diagrams, tags, search and attachments for Razzie Cloud. Go service
 with embedded PicoCSS/HTMX, gateway SSO, S3 storage, optional rclone crypt, and River
 background indexing. See [architecture and API](docs/architecture.md) for contracts.
+
+**Diagram books** in the sidebar have the same connection, bucket/prefix,
+encryption and default controls as notebooks. One default is shared by both book
+types. Each diagram book has landscape cards, search, type filters and personal
+pins. Create flowcharts, sequence, class, state, ER and C4 diagrams with Mermaid
+source, suggestions, starter templates and live previews. C4 includes context,
+container, component, dynamic and deployment views. Save explicitly and
+export `.mmd` or `.svg`; diagrams have no attachments or checkpoint history.
+Their Markdown files live in a separate `diagrams/` directory within the book's
+mapped S3 prefix (encrypted when configured). A notebook and diagram book may
+share a bucket/prefix with matching encryption settings and passwords.
 
 Storage setup follows **Files**: sign in, add an S3 connection, then attach a named
 notebook to a bucket/prefix with optional encryption. Notes owns its own settings;

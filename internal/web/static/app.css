@@ -329,6 +329,9 @@ input,textarea,select { min-width:0; }
 .notebooks-heading { display:flex; align-items:center; justify-content:space-between; padding:0 .85rem; margin-bottom:.7rem; }
 .sidebar .notebooks-heading .eyebrow { margin:0; padding:0; }
 .notebooks-heading .nav-count { color:var(--pico-muted-color); }
+.sidebar-add { display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; width:28px; height:28px; margin:0 0 0 .4rem; border-radius:.35rem; color:var(--pico-muted-color); text-decoration:none; }
+.sidebar-add:hover,.sidebar-add:focus-visible { color:var(--pico-color); outline:2px solid #d5ab52; outline-offset:1px; }
+
 .sidebar nav a { min-height:44px; }
 .notebook-name { flex:1; overflow-wrap:anywhere; }
 .sidebar nav a[aria-current="true"] { color:#202e50; background:#fff1cb; font-weight:650; }

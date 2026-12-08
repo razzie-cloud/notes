@@ -3,6 +3,108 @@
 Notes takes S3 credentials in its UI, following Files, with optional rclone
 encryption.
 
+## Diagram books
+
+Diagram books reuse the durable notebook mapping model, connection/bucket/prefix
+setup, encryption, recovery, read-only policy and removal behavior. The immutable
+`notebooks.kind` distinguishes `notes` and `diagrams`; names are unique per owner
+and kind. Existing mappings default to `notes`. A notebook and diagram book can
+share exactly the same connection, bucket and prefix: their `notes/` and
+`diagrams/` namespaces stay separate. Encrypted roots require identical crypt
+settings and passwords so either mapping can safely list the shared root.
+Same-kind overlaps, nested prefixes and incompatible encryption remain blocked.
+`/notebooks` manages notebooks and `/diagram-books`
+manages diagram books, using the same forms and mutation handlers. Sidebar lists
+are grouped under **Notebooks** and **Diagram books**. Each heading has an
+accessible plus link that loads the corresponding creation form into the same
+native dialog as management pages, without changing the current page or URL.
+Closing it restores focus and retains editor drafts. Without a connection, the
+dialog offers the existing connection setup path. Creation still returns to the
+matching management page through the ordinary save handler.
+
+There is one default across both categories: the existing owner-keyed
+`notebook_preferences` row refers to either kind. Making a diagram book default
+removes the previous notebook's default state, and vice versa. The first book of
+either kind establishes the default only when it is the user's first book.
+`/` and the Notes header open that shared default; explicit book links take
+precedence. Removing the default retains S3 objects/recovery and falls back to
+the first remaining book. `/diagrams` without a selection uses the default when
+it is a diagram book, otherwise the first diagram book. No independent per-kind
+preference is saved. Read-only books can still become default or hold personal
+pins.
+
+`GET /diagrams?notebook=<id>` is a book-scoped diagram library, with `type`, `q`
+and pagination. Cards retain landscape previews, personal pins, tags/search and
+whole-card opening. `GET /diagrams/edit?notebook=<id>&key=<file.md>` reads the
+current object; omitting `key` creates a draft. New diagrams may choose another
+diagram book before the first save; saved paths stay fixed. Note, attachment and
+diagram routes reject books of the wrong kind. The indexer only admits a book's
+own namespace, so unrelated objects in a mapped prefix do not enter its library.
+
+Diagrams are stored as `<mapping-prefix>/diagrams/<file.md>` in S3, or the rclone
+crypt equivalent. Logical storage keys include the owner UUID before
+`diagrams/`; the mapping removes that logical owner as it does for notes. Existing
+notes retain `<mapping-prefix>/notes/<file.md>` and their attachments directory.
+Diagram Markdown contains preserved front matter, title/tags, a supported
+`diagram` type and a fenced Mermaid body. Source is limited to 32 KiB and fences
+adapt to embedded fence characters. There are no diagram attachments or history.
+No content migration/copying is performed; no earlier diagrams need importing.
+
+`POST /diagrams/save?notebook=<id>` shares the ordinary conditional save path,
+locks, current policy checks, validators and background indexing. It accepts
+`key`, `etag`, `title`, `tags`, `front_matter`, `diagram_type` and raw Mermaid
+`content`. Failed/conflicting saves retain drafts and validators, including
+unfinished syntax. Normal navigation and history retain the existing draft
+protection. Deletion requires the current validator and returns to the book.
+`/v1/diagrams/{key}` provides scoped raw Markdown GET/PUT/DELETE like note objects.
+Source and valid-current SVG exports stay in the browser.
+
+Supported families are flowchart, sequence, class, state, ER and five C4 views:
+context (`c4-context` / `C4Context`), container (`c4-container` / `C4Container`),
+component (`c4-component` / `C4Component`), dynamic (`c4-dynamic` / `C4Dynamic`),
+and deployment (`c4-deployment` / `C4Deployment`). Each C4 view has its own library
+filter, starter and syntax suggestions, including aliases from the current source.
+C4 uses the existing bundled Mermaid renderer with its standard C4 palette and
+layout behavior. A white SVG background keeps its dark relationship labels
+readable in both app themes and exported files. No extra dependency, migration
+or content store is needed.
+See [Mermaid’s C4 reference](https://mermaid.js.org/syntax/c4.html) for syntax and
+upstream limits (including unsupported legends, sprites and tags).
+
+Migration `00010` adds the derived diagram-family index field. Migration `00011`
+adds book kinds and the diagrams object namespace; migration `00012` makes
+names unique per owner and book kind, including installations that already ran
+version 11 before the name change. These changes do not move S3 objects or
+replace the shared default preference. A downgrade
+refuses to discard durable diagram-book mappings. The content index, including
+family metadata, remains rebuildable. Storage settings, secrets, defaults and
+pins remain durable and belong in PostgreSQL backups.
+
+The source and preview panes share fixed header/body rows and matching footer
+boundaries. Code and line numbers scroll together. Contextual help can expand
+without separating the pane boundaries; narrow screens stack the panes.
+New untouched diagrams follow the selected type’s starter template. Any source
+input, including suggestions or clearing the source, stops automatic replacement.
+The starter button explicitly restores the selected template, asking before
+replacing edited or saved content; this also restores automatic type switching
+until the next source edit or save. Saved diagrams and retained failed drafts
+never switch source automatically.
+
+Mermaid 12.4.1's published browser bundle and license are vendored locally; no
+Node runtime, build pipeline, CDN or rendering service is needed. It loads only
+when a diagram preview is requested. Rendering runs serially in
+`/static/diagram-render.html`, under both an `allow-scripts` iframe sandbox and
+an HTTP sandbox CSP with an opaque origin. The frame cannot read app storage,
+fetch data, submit forms or navigate its parent. Only that document allows
+generated inline styles; the main app retains its script/style CSP and admits
+same-origin frames and blob images. Results are displayed as blob-backed images,
+never inserted into the app DOM. Per-document configuration, external resource
+styles and unsupported diagram families are rejected by the preview; strict
+Mermaid settings, bounded source/edges/output and SVG filtering remain in force.
+Failed renders retain the last valid image with diagnostics. SVG export is
+disabled until it matches the current source; source export remains available.
+Render resources and pending work are released on panel cleanup.
+
 ## Browser navigation
 
 Library, notebook selection, tags, pagination, reader/editor and settings links
@@ -161,7 +263,8 @@ Changes use revision checks. Location fields (provider, endpoint, region and
 addressing mode) cannot change while notebooks are attached, avoiding stale search
 from a different backing store. Notebook locations and crypt options are immutable;
 only name and read-only policy can change. Prefixes on the same connection/bucket
-cannot overlap within one user’s notebooks. Users with multiple connections to the same physical prefix must
+cannot overlap within one user’s books, except the compatible exact-root pairing
+described above. Users with multiple connections to the same physical prefix must
 manage that overlap themselves, as in Files; S3 preconditions still protect edits.
 
 Connection read-only overrides notebook policy. Each operation resolves current

@@ -46,6 +46,12 @@ func TestNotebookDialogWorkflow(t *testing.T) {
 	if out.Code != 200 || !strings.Contains(out.Body.String(), "Add connection") || strings.Contains(out.Body.String(), "data-notebook-form") {
 		t.Fatal("no connection", out.Code, out.Body.String())
 	}
+	for _, path := range []string{"/notebooks?notebook=new", "/diagram-books?notebook=new"} {
+		out = request("GET", path, testutil.Owner, "notebook-dialog-content", nil)
+		if out.Code != 200 || strings.Contains(out.Body.String(), "<html") || !strings.Contains(out.Body.String(), "data-close-notebook") || !strings.Contains(out.Body.String(), "Add connection") || strings.Contains(out.Body.String(), "data-notebook-form") {
+			t.Fatal("first-use sidebar dialog", path, out.Code, out.Body.String())
+		}
+	}
 	c := store.Connection{Owner: testutil.Owner, Name: "Storage", Provider: "Other", Endpoint: fixture.Server.URL, Region: "us-east-1", PathStyle: true, ConditionalWrites: true, ReadOnly: true, AccessKey: "stored-access-sentinel", SecretKey: "stored-secret-sentinel"}
 	if err = repo.SaveConnection(ctx, &c); err != nil {
 		t.Fatal(err)

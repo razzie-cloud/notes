@@ -217,7 +217,7 @@ func Path(s string) bool {
 }
 func Owner(s string) bool { u, e := uuid.Parse(s); return e == nil && u != uuid.Nil && u.String() == s }
 
-// Split accepts only explicitly owned Markdown and note attachment namespaces.
+// Split accepts explicitly owned note/diagram Markdown and note attachments.
 func Split(prefix, key string) (owner, kind, relative, note string, ok bool) {
 	if !strings.HasPrefix(key, prefix) {
 		return
@@ -228,7 +228,7 @@ func Split(prefix, key string) (owner, kind, relative, note string, ok bool) {
 	}
 	owner, kind, relative = parts[0], parts[1], parts[2]
 	switch kind {
-	case "notes":
+	case "notes", "diagrams":
 		if !strings.HasSuffix(relative, ".md") {
 			return "", "", "", "", false
 		}

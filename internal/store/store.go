@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/google/uuid"
@@ -15,10 +16,12 @@ import (
 )
 
 var (
-	ErrForbidden = errors.New("administrator required for shared connections")
-	ErrNotFound  = errors.New("storage settings not found")
-	ErrConflict  = errors.New("storage settings changed, name exists, or prefixes overlap")
-	ErrReadOnly  = errors.New("storage is read-only")
+	ErrForbidden      = errors.New("administrator required for shared connections")
+	ErrNotFound       = errors.New("storage settings not found")
+	ErrConflict       = errors.New("storage settings changed, name exists, or prefixes overlap")
+	ErrPrefixOverlap  = fmt.Errorf("S3 mapping prefixes overlap: %w", ErrConflict)
+	ErrBookNameExists = fmt.Errorf("book name already exists: %w", ErrConflict)
+	ErrReadOnly       = errors.New("storage is read-only")
 )
 
 type Connection struct {
@@ -29,6 +32,7 @@ type Connection struct {
 	AccessKey, SecretKey, SessionToken                                  string `json:"-"`
 }
 type Notebook struct {
+	Kind                                                   string
 	ID, Owner, ConnectionID, Name, Bucket, Prefix          string
 	ReadOnly, Encrypted, DirectoryEncryption               bool
 	FilenameEncryption, FilenameEncoding, Suffix, SecretID string
@@ -36,6 +40,14 @@ type Notebook struct {
 	ConnectionRevision                                     int64
 	ConnectionReadOnly                                     bool `json:"-"`
 	Default                                                bool `json:"-"`
+}
+
+func (n Notebook) IsDiagramBook() bool { return n.Kind == "diagrams" }
+func (n Notebook) ContentKind() string {
+	if n.IsDiagramBook() {
+		return "diagrams"
+	}
+	return "notes"
 }
 
 func (n Notebook) Writable(c Connection) bool { return !n.ReadOnly && !c.ReadOnly }
@@ -64,6 +76,9 @@ func translate(err error) error {
 		return ErrNotFound
 	}
 	var p *pgconn.PgError
+	if errors.As(err, &p) && p.Code == "23505" && (p.ConstraintName == "notebooks_owner_kind_name_key" || p.ConstraintName == "notebooks_owner_name_key") {
+		return ErrBookNameExists
+	}
 	if errors.As(err, &p) && (p.Code == "23505" || p.Code == "23503" || p.Code == "23514") {
 		return ErrConflict
 	}
@@ -71,7 +86,7 @@ func translate(err error) error {
 }
 
 const connCols = `id::text,owner::text,name,provider,endpoint,region,path_style,read_only,revision,conditional_writes,shared,user_id_prefix,EXISTS(SELECT 1 FROM notebooks WHERE connection_id=storage_connections.id),bucket`
-const bookCols = `id,owner::text,connection_id::text,name,bucket,prefix,read_only,encrypted,directory_encryption,filename_encryption,filename_encoding,suffix,COALESCE(secret_id::text,''),revision,EXISTS(SELECT 1 FROM storage_connections WHERE id=notebooks.connection_id AND read_only)`
+const bookCols = `id,owner::text,connection_id::text,name,bucket,prefix,read_only,encrypted,directory_encryption,filename_encryption,filename_encoding,suffix,COALESCE(secret_id::text,''),revision,EXISTS(SELECT 1 FROM storage_connections WHERE id=notebooks.connection_id AND read_only),kind`
 
 type scanner interface{ Scan(...any) error }
 
@@ -80,7 +95,7 @@ func scanConnection(s scanner) (c Connection, e error) {
 	return c, translate(e)
 }
 func scanNotebook(s scanner) (n Notebook, e error) {
-	e = s.Scan(&n.ID, &n.Owner, &n.ConnectionID, &n.Name, &n.Bucket, &n.Prefix, &n.ReadOnly, &n.Encrypted, &n.DirectoryEncryption, &n.FilenameEncryption, &n.FilenameEncoding, &n.Suffix, &n.SecretID, &n.Revision, &n.ConnectionReadOnly)
+	e = s.Scan(&n.ID, &n.Owner, &n.ConnectionID, &n.Name, &n.Bucket, &n.Prefix, &n.ReadOnly, &n.Encrypted, &n.DirectoryEncryption, &n.FilenameEncryption, &n.FilenameEncoding, &n.Suffix, &n.SecretID, &n.Revision, &n.ConnectionReadOnly, &n.Kind)
 	return n, translate(e)
 }
 func validID(id string) bool {
@@ -284,13 +299,19 @@ func (r *Repository) SaveConnection(ctx context.Context, c *Connection) error {
 	return translate(tx.Commit(ctx))
 }
 func (r *Repository) SaveNotebook(ctx context.Context, n *Notebook, secret Secrets) error {
+	if n.Kind == "" {
+		n.Kind = "notes"
+	}
+	if n.Kind != "notes" && n.Kind != "diagrams" {
+		return ErrConflict
+	}
 	tx, e := r.Pool.Begin(ctx)
 	if e != nil {
 		return e
 	}
 	defer tx.Rollback(ctx)
 	if n.ID != "" {
-		result, e := tx.Exec(ctx, `UPDATE notebooks SET name=$3,read_only=$4,revision=revision+1 WHERE owner=$1 AND id=$2 AND revision=$5`, n.Owner, n.ID, n.Name, n.ReadOnly, n.Revision)
+		result, e := tx.Exec(ctx, `UPDATE notebooks SET name=$3,read_only=$4,revision=revision+1 WHERE owner=$1 AND id=$2 AND revision=$5 AND kind=$6`, n.Owner, n.ID, n.Name, n.ReadOnly, n.Revision, n.Kind)
 		if e != nil {
 			return translate(e)
 		}
@@ -318,12 +339,23 @@ func (r *Repository) SaveNotebook(ctx context.Context, n *Notebook, secret Secre
 		return e
 	}
 	var overlap bool
-	e = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM notebooks WHERE owner=$1 AND connection_id=$2 AND bucket=$3 AND (prefix=$4 OR prefix='' OR $4='' OR starts_with(prefix,$4||'/') OR starts_with($4,prefix||'/')))`, n.Owner, n.ConnectionID, n.Bucket, n.Prefix).Scan(&overlap)
+	// Different book kinds own disjoint notes/ and diagrams/ namespaces. They
+	// can share exactly one root if every object can be read with the same
+	// cipher; nested roots and duplicate namespaces must still be rejected.
+	e = tx.QueryRow(ctx, `SELECT EXISTS(
+ SELECT 1 FROM notebooks b LEFT JOIN storage_secrets s ON s.id=b.secret_id AND s.owner=b.owner
+ WHERE b.owner=$1 AND b.connection_id=$2 AND b.bucket=$3
+ AND (b.prefix=$4 OR b.prefix='' OR $4='' OR starts_with(b.prefix,$4||'/') OR starts_with($4,b.prefix||'/'))
+ AND NOT (b.prefix=$4 AND b.kind<>$5 AND b.encrypted=$6 AND (
+  NOT b.encrypted OR (b.filename_encryption=$7 AND b.filename_encoding=$8
+   AND b.directory_encryption=$9 AND b.suffix=$10 AND s.id IS NOT NULL
+   AND s.password=$11 AND s.password2=$12))))`, n.Owner, n.ConnectionID, n.Bucket, n.Prefix, n.Kind, n.Encrypted,
+		n.FilenameEncryption, n.FilenameEncoding, n.DirectoryEncryption, n.Suffix, secret.Password, secret.Password2).Scan(&overlap)
 	if e != nil {
 		return e
 	}
 	if overlap {
-		return ErrConflict
+		return ErrPrefixOverlap
 	}
 	n.ID = uuid.NewString()
 	n.Revision = 1
@@ -338,7 +370,7 @@ func (r *Repository) SaveNotebook(ctx context.Context, n *Notebook, secret Secre
 			return e
 		}
 	}
-	_, e = tx.Exec(ctx, `INSERT INTO notebooks(id,owner,connection_id,name,bucket,prefix,read_only,encrypted,directory_encryption,filename_encryption,filename_encoding,suffix,secret_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,NULLIF($13,'')::uuid)`, n.ID, n.Owner, n.ConnectionID, n.Name, n.Bucket, n.Prefix, n.ReadOnly, n.Encrypted, n.DirectoryEncryption, n.FilenameEncryption, n.FilenameEncoding, n.Suffix, n.SecretID)
+	_, e = tx.Exec(ctx, `INSERT INTO notebooks(id,owner,connection_id,name,bucket,prefix,read_only,encrypted,directory_encryption,filename_encryption,filename_encoding,suffix,secret_id,kind) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,NULLIF($13,'')::uuid,$14)`, n.ID, n.Owner, n.ConnectionID, n.Name, n.Bucket, n.Prefix, n.ReadOnly, n.Encrypted, n.DirectoryEncryption, n.FilenameEncryption, n.FilenameEncoding, n.Suffix, n.SecretID, n.Kind)
 	if e != nil {
 		return translate(e)
 	}

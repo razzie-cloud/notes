@@ -38,11 +38,11 @@
   document.addEventListener("htmx:afterSwap", event => {
     configureConnectionPolicy();
     const target = event.detail.target || event.target;
-    if (target === content && content.querySelector("[data-notebook-form]") && !dialog.open) {
+    if (target === content && content.querySelector("#notebook-dialog-title") && !dialog.open) {
       dialog.showModal();
       // Avoid autofocus attributes: HTMX's later settle phase would refocus the
       // name field while the user is already entering other settings.
-      content.querySelector("[name=name]").focus();
+      content.querySelector("[name=name],a[href]")?.focus();
     }
     if (["main", "app-layout"].includes(target.id)) {
       if (dialog.open) closeDialog();

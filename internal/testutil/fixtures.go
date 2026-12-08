@@ -158,13 +158,17 @@ func ObjectStore(t *testing.T) (*S3, config.Config) {
 // Attach creates durable settings; callers may replace fixture.Store with a
 // direct mapping to simulate out-of-band changes that bypass service policy.
 func Attach(t *testing.T, pool *pgxpool.Pool, fixture *S3, cfg config.Config, owner, prefix string, encrypted bool, password string) (*storage.Registry, store.Notebook) {
+	return AttachBook(t, pool, fixture, cfg, owner, prefix, encrypted, password, "notes")
+}
+
+func AttachBook(t *testing.T, pool *pgxpool.Pool, fixture *S3, cfg config.Config, owner, prefix string, encrypted bool, password, kind string) (*storage.Registry, store.Notebook) {
 	t.Helper()
 	registry := &storage.Registry{Repo: &store.Repository{Pool: pool}, Config: cfg}
 	c := store.Connection{Owner: owner, Name: "Test " + prefix, Provider: "Other", Endpoint: fixture.Server.URL, Region: "us-east-1", PathStyle: true, ConditionalWrites: true, AccessKey: "test", SecretKey: "test"}
 	if err := registry.Repo.SaveConnection(context.Background(), &c); err != nil {
 		t.Fatal(err)
 	}
-	n := store.Notebook{Owner: owner, ConnectionID: c.ID, Name: "Notebook " + prefix, Bucket: "test", Prefix: prefix, Encrypted: encrypted, FilenameEncryption: "standard", FilenameEncoding: "base32", DirectoryEncryption: true, Suffix: ".bin"}
+	n := store.Notebook{Kind: kind, Owner: owner, ConnectionID: c.ID, Name: "Notebook " + prefix, Bucket: "test", Prefix: prefix, Encrypted: encrypted, FilenameEncryption: "standard", FilenameEncoding: "base32", DirectoryEncryption: true, Suffix: ".bin"}
 	if err := registry.Repo.SaveNotebook(context.Background(), &n, store.Secrets{Password: password}); err != nil {
 		t.Fatal(err)
 	}

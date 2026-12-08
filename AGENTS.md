@@ -45,7 +45,8 @@
   removal cascades them. Pin/unpin remains available for read-only notebooks and
   never changes Markdown, object validators or modified times. Sort pins before
   search rank/recent updates, then paginate; retain search/tag filtering.
-- Default notebooks are per-owner durable `notebook_preferences`, protected by a
+- Default books (notebooks and diagram books together) use per-owner durable
+  `notebook_preferences`, protected by a
   composite notebook/owner FK. The first notebook's default is saved by an insert
   trigger in the same transaction; later creations never overwrite a preference.
   Preference writes must remain available for read-only notebooks and never
@@ -64,6 +65,16 @@
   raw HTML or remote images. Markdown images load only note-owned attachments;
   inline responses require a byte-sniffed raster image. Binary options use Pico checkbox role=switch.
   Keep static mockups separate from live writes.
+- Diagram books reuse notebook settings with immutable `notebooks.kind`. They
+  share the single owner default preference with notebooks. Diagrams use the
+  separate `diagrams/` namespace, with Markdown front matter and fenced Mermaid.
+  Different kinds may share an exact connection/bucket/prefix only with matching
+  encryption settings/passwords; same-kind and nested overlaps remain blocked.
+  Their `objects.diagram_type` index is disposable;
+  use the existing conditional save/lock/encryption and personal-pin paths.
+  Keep explicit saves, retained conflict drafts and no diagram attachments/history.
+  Mermaid renders only in the opaque sandbox document; never insert generated
+  SVG into the main DOM or broaden the main page's script/style CSP.
 - Editor saves retain the live DOM and in-memory file queue. Save the note through
   `/save` with `Accept: application/json`, record its new validator/front matter,
   then upload pending files through conditional attachment PUTs. Retry skips

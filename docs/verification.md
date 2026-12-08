@@ -1,5 +1,188 @@
 # Implementation verification
 
+## Sidebar book creation (2026-12-08)
+
+Added labeled plus links beside both Notebooks and Diagram books headings.
+They load the existing management creation dialog through HTMX, retaining the
+current page, URL/history and editor draft; closing restores the invoking link's
+focus. Native links retain the full-page fallback. Without a connection, the
+same dialog offers connection setup. Dialog-loading feedback now has one target
+in every page shell, including libraries and editors.
+
+Extended presentation/integration coverage checks both links, a single feedback
+target, and connection-free dialog fragments for both categories. The production
+browser suite checks both dialogs, correct hidden kinds, focus and retained
+URL/history at 320/390/768/1440px in light/dark, retained editor drafts, and real
+creation from both library sidebars. Per-theme fixture books are removed before
+the next theme. Updated production screenshots were visually inspected.
+
+Build, vet, full tests and race tests passed (208 tests across 13 packages), plus
+the final standalone browser suite. Verification used disposable loopback
+PostgreSQL and S3 fixtures; the test database was stopped. Live SSO was not
+retested.
+
+## C4 diagrams (2026-12-08)
+
+Added C4 context, container, component, dynamic and deployment families to the
+existing type picker, library filters and Markdown metadata validation. Each has
+a starter, syntax reference, insertion snippets and current-source alias
+suggestions. The existing Mermaid 12.4.1 bundle already includes these renderers;
+no dependency or database migration was needed. C4 SVGs have a white background
+so the standard C4 palette and dark relationship labels stay readable in dark
+mode and exported files. The renderer allowlist admits only the five new C4
+headers, retaining the existing sandbox, source limits and SVG sanitization.
+
+Persistence coverage saves, indexes, filters and reopens all five families in
+plain and encrypted storage. The production Chromium suite renders all library
+previews and C4 starters/snippets, checks aliases and pristine type switching,
+saves/reopens each family, and verifies actual `.mmd` and sanitized `.svg`
+downloads (including the white SVG background). Both themes passed at
+320/390/768/1440px with no overflow or browser/CSP errors. Updated screenshots
+include light/dark C4 context editors, visually inspected.
+
+Build, vet, full tests and race tests passed (208 tests across 13 packages), plus
+the final browser suite. Verification used disposable loopback PostgreSQL and S3
+fixtures; live gateway SSO was not repeated. The disposable database was stopped.
+
+## Diagram starters and zoom alignment (2026-12-08)
+
+Fixed starter lookup to read the HTML template's `content` tree. Untouched new
+source follows diagram-type changes; source input (including suggestions,
+clearing or editing back to a template) stops replacement. Explicit starter
+replacement retains cancellation/confirmation for edited content. Saved diagrams
+and failed drafts never switch source automatically.
+
+Extended `TestDiagramsBrowser` to exercise all five starters, title-only edits,
+source preservation, blank source, suggestion edits, cancel/accept replacement,
+preview and line-number refresh, and saved-source preservation. A separate
+subagent fixed zoom text alignment by removing Pico's inherited button bottom
+margin within `.zoom-controls`. Browser text-center assertions now guard that
+alignment in both themes at 320/390/768/1440px; production screenshots refreshed.
+The subagent also visually checked desktop dark and mobile light screenshots.
+
+Build, vet, full tests and race tests passed (208 tests across 13 packages), plus
+the final production browser suite using disposable PostgreSQL/S3 fixtures.
+No live SSO checks were repeated.
+
+## Shared notebook and diagram storage roots (2026-12-08)
+
+The overlap guard now permits one notebook and one diagram book at exactly the
+same connection/bucket/prefix, including the empty prefix. Their physical
+`notes/` and `diagrams/` directories remain separate. Encrypted mappings must
+have identical passwords, salt and crypt settings so listing either mapping
+can decrypt the shared root. Same-kind, nested and incompatible roots remain
+blocked under the existing creation lock.
+
+`TestNotebookAndDiagramBookSharedRoot` creates equal-name books through the HTTP
+handler, saves a diagram with the same filename as an existing note, checks
+separate S3 contents and indexes, and rejects unsafe overlaps. It covers plain
+and encrypted storage with both conditional and compatibility writes.
+Build, vet, full tests and race tests passed (208 tests across 13 packages) using
+disposable PostgreSQL/S3 fixtures. The local Air service rebuilt successfully.
+Browser checks were not repeated for this storage-validation fix and help text.
+
+## Book-name upgrade repair (2026-12-08)
+
+The active development database had already applied migration 11 with the old
+`UNIQUE(owner,name)` constraint. The intended per-kind constraint in an edited
+version 11 therefore had not taken effect. Migration 12 applies the change as
+a new version; version 11 is restored to its original kind-only schema change.
+The local development service applied version 12 automatically, and a read-only
+query confirmed `UNIQUE(owner,kind,name)` with the existing demo notebook intact.
+No books or S3 objects were created or changed for that verification.
+
+`TestBookNamesUpgradeFromAppliedVersion11` reproduces the old constraint, upgrades
+to version 12, allows equal names across kinds, keeps duplicate names within a
+kind blocked, and preserves the existing default. Prefix overlaps and duplicate
+book names now have distinct HTTP feedback while retaining generic conflict
+compatibility. `TestNotebookConflictMessages` verifies those messages retain the
+existing feedback target. The shared-root exception is documented below. Build/vet and full/race suites passed (203 tests across 13 packages)
+using isolated PostgreSQL/S3 fixtures. The disposable test database was stopped.
+
+
+## Diagram books and shared defaults (2026-12-08)
+
+Diagram books now reuse notebook setup, encryption, recovery, read-only policy,
+personal pins and removal mechanics. They appear in their own sidebar list and
+settings page. One existing owner-keyed default preference covers both book
+types; choosing either clears the previous default, and Notes opens that book.
+Diagrams use the separate `diagrams/` directory within their mapped S3 prefix.
+No diagram-content migration is performed. Migration `00011` adds immutable book
+kinds without replacing saved defaults/settings. Migration 12 applies kind-scoped
+name uniqueness to already-upgraded databases.
+
+Verification uses disposable loopback PostgreSQL, random schemas, in-memory S3
+and Brave/Chromium, with no production storage:
+
+- Build/vet passed. Full and race suites passed with 201 tests across 13 packages.
+- `TestDiagramBookSetupDefaultsAndNamespaces` covers the reused create form,
+  equal names across the two categories, switching the one default both ways,
+  opening that default, exact physical S3 paths, route-kind isolation, namespace
+  indexing, immutable book type, default fallback and retained S3 on removal.
+  Existing diagram persistence tests cover encrypted/plain storage, conflicts,
+  read-only policies, pinning and rebuilds in diagram books.
+- `TestDiagramsBrowser` covers library/editor/management in both themes at
+  320/390/768/1440 pixels (24 layouts). It creates/removes a real diagram-book
+  mapping through the shared UI, switches the default from notebook to diagram
+  book and back, verifies launch selection and retains the existing source-save,
+  draft, navigation and export acceptance checks. Desktop checks measure matching
+  header/body/footer boundaries, including expanded help. Panels now use equal
+  columns and row heights without the former section margins or textarea resize
+  mismatch. Twelve diagram screenshots were saved; representative desktop/mobile
+  light/dark editor and book-management screens were visually inspected.
+- Existing default, navigation, sidebar and language browser regressions passed.
+  Whitespace checks passed. Temporary HTTP/browser fixtures and the dedicated
+  PostgreSQL container were stopped after verification.
+
+Live SSO/S3, other browser engines and a Docker image build were not exercised.
+Nothing was committed, pushed or deployed.
+
+## Diagrams (2026-12-08)
+
+Implemented the reviewed Notes sidebar/library/editor design with live Mermaid
+12.4.1 rendering. Landscape cards, notebook/type filters, search, durable personal
+pins, five diagram types, starter templates, source/identifier suggestions,
+syntax diagnostics, zoom/Fit and current source/SVG exports are available.
+Diagrams use ordinary notebook Markdown, encryption and conditional explicit
+saves, with retained drafts and no attachments or checkpoint history. English
+and Hungarian app copy are included. See [the reference](architecture.md#diagrams).
+
+Migration `00010_diagrams.sql` adds only derived classification and its listing
+index. Tests verify plain/encrypted S3 round-trips, metadata preservation,
+unfinished source, legacy custom metadata, note/diagram separation, owner and
+notebook scoping, conflict drafts, read-only writes/pins, deletion and rebuilding
+the index from authoritative S3. The older physical-version migration test now
+targets its own migration rather than asserting that all future migrations leave
+the entire shape of the objects table unchanged.
+
+Verification used a disposable PostgreSQL 18 container bound to loopback, random
+schemas, in-memory S3 fixtures and headless Brave/Chromium:
+
+- `gofmt`, `go build ./...` and `go vet ./...` passed. Full tests and
+  `go test -race ./...` each passed 200 tests across 13 packages, with database
+  integration enabled. Browser tests ran separately with their opt-in flag.
+- `TestDiagramsBrowser` renders both screens in light/dark at
+  320/390/768/1440 pixels (16 layouts), with actual Mermaid previews of all five
+  types, one primary heading, visible mobile identity/navigation, landscape cards,
+  gold keyboard outlines and no page overflow. It exercises assisted insertion,
+  explicit saves retaining the editor DOM, unfinished-source saves, last-valid
+  preview retention, blocked stale SVG export, cancellation of dirty navigation
+  and fresh Back restoration. HTTP failure/conflict/session/read-only responses
+  retain the source and validator before retry. New diagrams save in the selected
+  notebook, which becomes fixed after saving. Actual downloaded `.mmd` and `.svg`
+  files are inspected. Eight production screenshots were captured; representative
+  desktop/mobile light/dark views were visually inspected.
+- Existing `TestNotesNavigationBrowser`, `TestNotebookCardsBrowser`,
+  `TestNotebookSidebarBrowser` and `TestNotesLanguageBrowser` passed alongside the
+  diagram check. The five browser checks reported no JavaScript exceptions or
+  unexpected parent-page CSP violations. Generated SVG remains outside the main
+  DOM; the renderer has a separate opaque sandbox and CSP.
+- Parent/component whitespace checks passed. Temporary HTTP/browser fixtures and
+  the dedicated PostgreSQL container were stopped after verification.
+
+Production SSO/S3, other browser engines and a Docker image build were not
+exercised. No commits, pushes or deployment were performed.
+
 ## Notebook cards and pins (2026-12-06)
 
 The notebook library implements the reviewed portrait paper cards in both system
