@@ -1,5 +1,21 @@
 # Implementation verification
 
+## Automatic diagram discovery (2026-12-09)
+
+Verified that diagram books already use the notebook attach/startup/periodic
+scanner. Added `TestDiagramAutoDiscovery`, which uses independent producer and
+consumer settings/index schemas and different owner UUIDs sharing one S3 fixture.
+Real River jobs discover a nested diagram, reconcile a producer edit and remove
+the consumer's index row after producer deletion. Plain and encrypted books are
+covered, and note objects in the same prefix remain excluded. No production
+behavior changed.
+
+Build, vet, the full 222-test suite and the race suite passed against a disposable
+loopback PostgreSQL container with in-memory S3 fixtures. The subsequent
+cross-installation extension also passed with the race detector. Browser tests
+and live storage-provider operations were not exercised for this regression-only
+change; production mapping and scan diagnostics were inspected read-only.
+
 ## Diagram tile tags (2026-12-09)
 
 Diagram tiles show the same bottom-left tag badges as note tiles, replacing the

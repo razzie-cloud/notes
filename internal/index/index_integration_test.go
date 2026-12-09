@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/razzie-cloud/notes/internal/config"
 	"github.com/razzie-cloud/notes/internal/index"
@@ -360,6 +361,70 @@ func TestRiverReplicasAndRestart(t *testing.T) {
 	e.Pool.QueryRow(ctx, `SELECT body FROM objects WHERE scope=$1 AND key=$2`, e.Scope, key).Scan(&body)
 	if !strings.Contains(body, "After restart") {
 		t.Fatal(body)
+	}
+}
+
+func TestDiagramAutoDiscovery(t *testing.T) {
+	for _, encrypted := range []bool{false, true} {
+		t.Run(fmt.Sprintf("encrypted=%t", encrypted), func(t *testing.T) {
+			ctx := context.Background()
+			pool := testutil.Database(t)
+			s, cfg := testutil.ObjectStore(t)
+			cfg.ScanInterval = time.Second
+			producer, source := testutil.AttachBook(t, testutil.Database(t), s, cfg, testutil.Owner, "external", encrypted, "discovery-password", "diagrams")
+			registry, book := testutil.AttachBook(t, pool, s, cfg, testutil.Other, "external", encrypted, "discovery-password", "diagrams")
+			direct, _, err := producer.Open(ctx, testutil.Owner, source.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			sourceKey := testutil.Owner + "/diagrams/nested/external.md"
+			key := testutil.Other + "/diagrams/nested/external.md"
+			put(t, direct, sourceKey, "---\ntitle: External diagram\ndiagram: sequence\n---\n```mermaid\nsequenceDiagram\n A->>B: Hello\n```\n")
+			put(t, direct, testutil.Owner+"/notes/ignore.md", "# Ordinary note")
+			engine, err := index.New(pool, registry, cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err = engine.Client.Start(ctx); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() {
+				stop, cancel := context.WithTimeout(ctx, 10*time.Second)
+				defer cancel()
+				if err := engine.Client.StopAndCancel(stop); err != nil {
+					t.Error(err)
+				}
+			})
+			await := func(want string) {
+				t.Helper()
+				deadline := time.Now().Add(15 * time.Second)
+				for time.Now().Before(deadline) {
+					var title, kind string
+					err := pool.QueryRow(ctx, `SELECT title,diagram_type FROM objects WHERE scope=$1 AND key=$2`, book.ID, key).Scan(&title, &kind)
+					if want == "" && errors.Is(err, pgx.ErrNoRows) || err == nil && title == want && kind == "sequence" {
+						return
+					}
+					time.Sleep(30 * time.Millisecond)
+				}
+				t.Fatalf("automatic discovery did not converge to %q", want)
+			}
+			// Independent settings/index databases and owners share only S3 content.
+			await("External diagram")
+			put(t, direct, sourceKey, "---\ntitle: Updated externally\ndiagram: sequence\n---\nsequenceDiagram\n A->>B: Updated\n")
+			await("Updated externally")
+			meta, err := direct.Head(ctx, sourceKey)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err = direct.Delete(ctx, sourceKey, meta.ETag); err != nil {
+				t.Fatal(err)
+			}
+			await("")
+			var remaining int
+			if err = pool.QueryRow(ctx, `SELECT count(*) FROM objects WHERE scope=$1`, book.ID).Scan(&remaining); err != nil || remaining != 0 {
+				t.Fatal("wrong namespace indexed", remaining, err)
+			}
+		})
 	}
 }
 

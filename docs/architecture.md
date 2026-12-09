@@ -40,6 +40,14 @@ current object; omitting `key` creates a draft. New diagrams may choose another
 diagram book before the first save; saved paths stay fixed. Note, attachment and
 diagram routes reject books of the wrong kind. The indexer only admits a book's
 own namespace, so unrelated objects in a mapped prefix do not enter its library.
+Existing `.md` files under `diagrams/` are discovered by the same attach, startup
+and periodic scans as notes (default interval: five minutes). External edits and
+deletions are reconciled automatically, including in encrypted books; creating
+the file through the app is not required.
+For two installations to see the same diagrams, their diagram-book mappings must
+use the same endpoint, bucket, effective prefix and crypt settings. Matching book
+names or notebook mappings are not sufficient. A shared connection's user-ID
+prefix also changes the physical location and can differ between installations.
 
 Diagrams are stored as `<mapping-prefix>/diagrams/<file.md>` in S3, or the rclone
 crypt equivalent. Logical storage keys include the owner UUID before
