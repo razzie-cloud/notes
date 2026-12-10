@@ -145,3 +145,12 @@ no snapshot/credential cache or NATS grant. Parentless attachments stay private.
 Reuse safe Markdown link scoping and opaque Mermaid rendering; public pages omit
 management and owner controls. Password cookies are per-share, bounded by expiry,
 and never bypass access checks. Share records/session keys belong in backups.
+
+## Localization
+
+Every UI change must include English source messages and Hungarian catalog entries,
+including accessible labels, configured cards, browser copy and errors. Keep machine
+identifiers and user content literal. Catalog files are BCP 47 tags; adding a catalog
+registers its language automatically. Keep all catalogs' source keys and placeholders
+in sync. Run the module tests (including translation coverage) and the parent's
+`make test-localization`; inspect both languages/themes at mobile/tablet/desktop.

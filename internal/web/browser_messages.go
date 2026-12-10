@@ -109,16 +109,19 @@ var browserMessages = map[string]string{
 
 // BrowserMessagesJSON contains the localized UI copy for the embedded scripts.
 func BrowserMessagesJSON(locale Language) string {
-	if locale == Hungarian {
-		return hungarianBrowserMessages
+	if messages, ok := browserMessageCatalogs[locale]; ok {
+		return messages
 	}
-	return englishBrowserMessages
+	return browserMessageCatalogs[English]
 }
 
-var (
-	englishBrowserMessages   = encodeBrowserMessages("")
-	hungarianBrowserMessages = encodeBrowserMessages(Hungarian)
-)
+var browserMessageCatalogs = func() map[Language]string {
+	messages := make(map[Language]string)
+	for _, locale := range Supported() {
+		messages[locale] = encodeBrowserMessages(locale)
+	}
+	return messages
+}()
 
 func encodeBrowserMessages(locale Language) string {
 	messages := make(map[string]string, len(browserMessages))
